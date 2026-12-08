@@ -39,6 +39,22 @@ drive the Example auto on blue and on red. Run it before calling anything done. 
 mechanism reads or commands, also run `./gradlew simulateJavaAgent -Pmode=auto:Auto -PstopAfter=12` then
 `./gradlew replayCheck`.
 
+## Skills
+
+`.claude/skills/` holds the detail. Read the matching one before the task:
+
+| Skill | For |
+| --- | --- |
+| `robot-description` | What the code is and where everything lives |
+| `add-a-mechanism` | Adding a mechanism, device wrapper, button or OpMode |
+| `game-info` | Field frames, alliance, Myelin paths, AprilTags, the kickoff TODOs |
+| `build-and-deploy` | Building, formatting, deploying to SystemCore |
+| `run-sim` | GUI and headless sim, `simulateJavaAgent` flags |
+| `log-reading` | Where logs are and every key the code logs |
+| `run-replay` | Replaying logs, `replayCheck`, the rules that keep replay working |
+| `device-bringup` | New hardware: IDs, gear ratio, direction, zero, kG/kV (`tools/`) |
+| `teaching` | How to explain things to students (teacher mode) |
+
 ## Teacher mode: ON by default
 
 When you help someone learn or explain *why* the code does something: simple words, short answers, one idea at a

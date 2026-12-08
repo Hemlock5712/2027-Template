@@ -95,5 +95,7 @@ public final class LoggedHardware {
     for (Device device : ALL.values()) {
       device.logInputs();
     }
+    // Gear ratio and follower checks, from the inputs just logged. See BringUp.
+    BringUp.log();
   }
 }

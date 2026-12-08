@@ -109,6 +109,7 @@ public class LoggedTalonFX implements LoggedHardware.Device {
         closedLoopReference,
         closedLoopError,
         motionMagicAtTarget);
+    BringUp.add(name, this);
   }
 
   /** Applies a config (paste it from Tuner X), retrying on CAN hiccups. Skipped in replay. */

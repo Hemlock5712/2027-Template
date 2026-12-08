@@ -23,9 +23,10 @@ public final class SimStartup {
 
   // Which OpMode a bare "-Pmode=auto" (or teleop, or utility) starts. Named on purpose: picking
   // "whichever OpMode is first" lets a newly added class silently take over the default run.
-  private static final String DEFAULT_AUTONOMOUS = "Drive 2 Meters";
+  private static final String DEFAULT_AUTONOMOUS = "Auto";
   private static final String DEFAULT_TELEOP = "Teleop";
-  private static final String DEFAULT_UTILITY = "Stow";
+  private static final String DEFAULT_UTILITY =
+      "Bring-Up"; // none ships; see the device-bringup skill
 
   // Stay disabled this long before enabling, so the log contains a disabled -> enabled
   // transition. Without one, replay never starts the OpMode's commands.

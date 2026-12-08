@@ -32,5 +32,9 @@ public class TeleopOpMode extends PeriodicOpMode {
         .driver
         .a()
         .whileTrue(robot.drivetrain.myelin.driveTo(new Pose2d(3.0, 4.0, Rotation2d.ZERO)));
+
+    // Y raises the example arm and X lowers it. Each holds after you let go.
+    robot.driver.y().onTrue(robot.arm.vertical());
+    robot.driver.x().onTrue(robot.arm.horizontal());
   }
 }

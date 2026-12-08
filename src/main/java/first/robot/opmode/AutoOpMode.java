@@ -11,7 +11,6 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.opmode.Autonomous;
 import org.wpilib.opmode.PeriodicOpMode;
-import org.wpilib.system.DataLogManager;
 import org.wpilib.tunable.Selectable;
 import org.wpilib.tunable.Tunables;
 
@@ -31,11 +30,11 @@ public class AutoOpMode extends PeriodicOpMode {
   public AutoOpMode(Robot robot) {
     final var myelin = robot.drivetrain.myelin;
 
-    // An event is a marker drawn on a path. This one only writes a line to the log. A robot with
-    // an intake would lower the intake here instead.
+    // An event is a marker drawn on a path. This one only prints a line, which AdvantageKit logs. A
+    // robot with an intake would lower the intake here instead.
     myelin.on(
         Events.MIDPOINT,
-        Command.noRequirements(coroutine -> DataLogManager.log("Example: reached the midpoint"))
+        Command.noRequirements(coroutine -> System.out.println("Example: reached the midpoint"))
             .named("Log Midpoint"));
 
     // driveToThenFollow drives from wherever the robot is to the path's start, then the path.

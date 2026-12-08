@@ -19,6 +19,27 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Formatting, compile, and the simulation tests (the Example auto on blue and red).
+      # Formatting, compile, checkReplaySafety, and the simulation tests.
       - name: Build
         run: ./gradlew build
+
+      # Record the Example auto headlessly, then replay that log through the code and fail if any
+      # output differs. Red is the run that exercises the path flip.
+      - name: Example auto, blue, replays exactly
+        run: |
+          ./gradlew simulateJavaAgent -Pmode=auto:Auto -Palliance=blue -PstopAfter=12
+          ./gradlew replayCheck
+
+      - name: Example auto, red, replays exactly
+        run: |
+          ./gradlew simulateJavaAgent -Pmode=auto:Auto -Palliance=red -PstopAfter=12
+          ./gradlew replayCheck
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wpilogs
+          path: logs/*.wpilog
+          if-no-files-found: warn
+          retention-days: 7

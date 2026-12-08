@@ -4,17 +4,14 @@
 
 package first.robot.mechanisms;
 
-import com.limelightvision.FiducialTarget;
-import com.limelightvision.Limelight;
-import com.limelightvision.LimelightResults;
-import com.limelightvision.PoseEstimate;
-import com.limelightvision.PoseEstimateType;
+import com.limelightvision.PoseEstimateConfig;
+import first.robot.hardware.LoggedLimelight;
+import first.robot.hardware.LoggedLimelight.Estimate;
 import java.util.ArrayList;
 import java.util.List;
+import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.math.linalg.VecBuilder;
-import org.wpilib.telemetry.Telemetry;
-import org.wpilib.telemetry.TelemetryTable;
 
 /**
  * Feeds AprilTag sightings from every Limelight on the robot into the drivetrain's pose estimator,
@@ -22,84 +19,76 @@ import org.wpilib.telemetry.TelemetryTable;
  *
  * <p>A camera drives nothing, so this is not a {@code Mechanism}. It runs from the scheduler's
  * periodic list instead, every loop and in every mode.
+ *
+ * <p>Every trust decision lives here, not in the camera's config, so an old log can be replayed
+ * with different numbers to find the right ones.
  */
 public class Vision {
-  private final CommandSwerveDrivetrain drivetrain;
-  private final List<Limelight> cameras = new ArrayList<>();
+  // Library gates switched off: they would decide at record time, where replay can't change it.
+  private static final PoseEstimateConfig PERMISSIVE_MT1 =
+      PoseEstimateConfig.defaultMT1().withMinTagCount(1).withMaxAvgTagDistance(Double.MAX_VALUE);
+  private static final PoseEstimateConfig PERMISSIVE_MT2 =
+      PoseEstimateConfig.defaultMT2().withMinTagCount(1).withMaxAvgTagDistance(Double.MAX_VALUE);
+
+  private final Drivetrain drivetrain;
+  private final List<LoggedLimelight> cameras = new ArrayList<>();
 
   /**
    * @param drivetrain the drivetrain whose pose estimate the cameras correct
    * @param cameraNames each camera's NetworkTables name, exactly as set in its web interface
    */
-  public Vision(CommandSwerveDrivetrain drivetrain, String... cameraNames) {
+  public Vision(Drivetrain drivetrain, String... cameraNames) {
     this.drivetrain = drivetrain;
     for (String name : cameraNames) {
-      Limelight camera = new Limelight(name);
-      // Read the heading that update() shares, for MegaTag2.
-      camera.setUseSharedOrientation(true);
+      LoggedLimelight camera = new LoggedLimelight(name);
+      camera.configure(PERMISSIVE_MT1, PERMISSIVE_MT2);
       cameras.add(camera);
     }
     Scheduler.getDefault().addPeriodic(() -> update());
   }
 
   private void update() {
-    // One write reaches every camera that reads the shared heading.
-    Limelight.setSharedRobotOrientation(drivetrain.getPose().getRotation().getDegrees());
+    // MegaTag2 solves against our heading, so every camera needs the newest one, every loop.
+    LoggedLimelight.setSharedRobotOrientation(
+        drivetrain.getPose().getRotation().getDegrees(),
+        Math.toDegrees(drivetrain.getFieldVelocity().omega));
 
-    for (Limelight camera : cameras) {
-      // Every frame since the last loop, so none is skipped and none is used twice.
-      for (LimelightResults frame : camera.readResultsQueue()) {
-        addFrame(camera, frame);
+    // A fast spin smears the picture and stales the heading we sent.
+    boolean spinningTooFast = Math.abs(drivetrain.getFieldVelocity().omega) > 2 * Math.PI;
+
+    for (LoggedLimelight camera : cameras) {
+      // Under the camera's name, so two cameras each keep their own numbers.
+      String table = "Vision/" + camera.getName();
+      int accepted = 0;
+      for (Estimate estimate : camera.estimates()) {
+        // MegaTag1 solves heading from the tags alone and needs two of them. With one tag, use
+        // MegaTag2, which takes our heading as given. Past 4 meters a tag is too small to trust.
+        boolean wantMegaTag2 = estimate.tagCount() < 2;
+        if (estimate.megaTag2() != wantMegaTag2
+            || estimate.rejectionFlags() != 0
+            || estimate.tagCount() == 0
+            || estimate.avgTagDistanceMeters() > 4.0
+            || spinningTooFast) {
+          continue;
+        }
+        accepted++;
+
+        // How far off a sighting might be: bigger moves the pose less. A far tag is trusted less,
+        // several tags more. TODO: tune 0.15 m and 0.5 rad on the robot.
+        double distance = Math.max(estimate.avgTagDistanceMeters(), 0.1);
+        double scale = distance * distance / Math.sqrt(estimate.tagCount());
+        double xyStdDev = 0.15 * scale; // meters
+        // MegaTag2's heading is our own heading sent back; a huge number ignores it.
+        double headingStdDev = estimate.megaTag2() ? Double.MAX_VALUE : 0.5 * scale; // radians
+
+        Logger.recordOutput(table + "/AcceptedPose", estimate.pose());
+        drivetrain.addVisionMeasurement(
+            estimate.pose(),
+            estimate.timestampSeconds(),
+            VecBuilder.fill(xyStdDev, xyStdDev, headingStdDev));
       }
+      Logger.recordOutput(table + "/Offered", camera.estimates().size());
+      Logger.recordOutput(table + "/Accepted", accepted);
     }
-  }
-
-  private void addFrame(Limelight camera, LimelightResults frame) {
-    // Before the trust checks below, so you can read any tag's answer on calibration day. Under
-    // the camera's name, so two cameras that see the same tag each keep their own answer.
-    TelemetryTable cameraTable = Telemetry.getTable("Vision").getTable(camera.getName());
-    for (FiducialTarget tag : frame.fiducialTargets) {
-      cameraTable.log("PoseFromTag" + tag.fiducialId, tag.getRobotPose_FieldSpace().toPose2d());
-    }
-
-    // MegaTag1 solves position and heading from the tags alone. It needs two tags to do it well.
-    PoseEstimate estimate = camera.getPoseEstimate(frame, PoseEstimateType.MT1_WPIBLUE);
-    if (estimate.fieldedTagCount < 2) {
-      // With one tag, ask again as MegaTag2. It takes our heading as given and solves only
-      // position.
-      estimate = camera.getPoseEstimate(frame, PoseEstimateType.MT2_WPIBLUE);
-    }
-
-    // Zero flags means the library found nothing wrong with the frame. Past 4 meters a tag is too
-    // small in the picture to trust.
-    boolean accepted = estimate.rejectionFlags == 0 && estimate.avgTagDistanceMeters <= 4.0;
-
-    // Watch these in AdvantageScope. Pose is where the camera says the robot is.
-    TelemetryTable table = Telemetry.getTable("Vision");
-    table.log("Accepted", accepted);
-    table.log("TagCount", estimate.fieldedTagCount);
-    if (!accepted) {
-      return;
-    }
-    table.log("Pose", estimate.pose);
-
-    // A standard deviation says how far off a sighting might be, and it sets how far each picture
-    // moves the pose toward where the camera says the robot is. That share is 0.1 / (0.1 + stdDev):
-    // 0.1 moves it halfway, 0.5 a sixth of the way, 0.9 a tenth. Bigger means calmer.
-    // Start at 0.5 for one tag one meter away. Trust a far tag less and several tags more.
-    double xyStdDev = 0.5 * estimate.avgTagDistanceMeters / estimate.fieldedTagCount; // meters
-    double headingStdDev =
-        1.0 * estimate.avgTagDistanceMeters / estimate.fieldedTagCount; // radians
-    if (estimate.isMT2()) {
-      // MegaTag2 solved from our own heading, so its heading is not a new measurement. A huge
-      // number tells the estimator to ignore it.
-      headingStdDev = 9_999_999;
-    }
-
-    // The picture's own timestamp: the estimator winds back to when it was taken.
-    drivetrain.addVisionMeasurement(
-        estimate.pose,
-        estimate.timestampSeconds,
-        VecBuilder.fill(xyStdDev, xyStdDev, headingStdDev));
   }
 }

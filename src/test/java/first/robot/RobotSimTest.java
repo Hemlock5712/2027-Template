@@ -6,6 +6,7 @@ package first.robot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.wpilib.units.Units.Rotations;
 
 import org.junit.jupiter.api.Test;
 import org.wpilib.framework.RobotBase;
@@ -13,6 +14,7 @@ import org.wpilib.hardware.hal.AllianceStationID;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.simulation.DriverStationSim;
+import org.wpilib.simulation.XboxControllerSim;
 
 /** Starts the whole robot program in simulation and checks that it enables. */
 class RobotSimTest {
@@ -23,6 +25,28 @@ class RobotSimTest {
 
     assertTrue(RobotBase.isTeleopEnabled());
     assertEquals("Teleop", RobotBase.getOpMode());
+
+    SimRobot.disable();
+  }
+
+  @Test
+  void yRaisesTheArm() throws InterruptedException {
+    Robot robot = SimRobot.start();
+    SimRobot.enable(RobotMode.TELEOPERATED, "Teleop");
+
+    // Tap Y. The arm starts hanging straight down, at -0.25 rotations.
+    XboxControllerSim driver = new XboxControllerSim(0);
+    driver.setYButton(true);
+    driver.notifyNewData();
+    SimRobot.runFor(0.2);
+    driver.setYButton(false);
+    driver.notifyNewData();
+
+    SimRobot.waitUntil(
+        5.0,
+        () ->
+            robot.arm.isAtTarget()
+                && Math.abs(robot.arm.getPosition().in(Rotations) - 0.25) < 0.01);
 
     SimRobot.disable();
   }

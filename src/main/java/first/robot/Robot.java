@@ -11,14 +11,21 @@ import static org.wpilib.units.Units.RotationsPerSecond;
 import com.ctre.phoenix6.swerve.SwerveModule.DriveRequestType;
 import com.ctre.phoenix6.swerve.SwerveRequest;
 import first.robot.generated.TunerConstants;
-import first.robot.mechanisms.CommandSwerveDrivetrain;
+import first.robot.hardware.LoggedHardware;
+import first.robot.mechanisms.Arm;
+import first.robot.mechanisms.Drivetrain;
 import first.robot.mechanisms.Vision;
+import first.robot.utils.RunMode;
+import first.robot.utils.SimStartup;
+import org.littletonrobotics.junction.LogFileUtil;
+import org.littletonrobotics.junction.LoggedOpModeRobot;
+import org.littletonrobotics.junction.Logger;
+import org.littletonrobotics.junction.networktables.NT4Publisher;
+import org.littletonrobotics.junction.wpilog.WPILOGReader;
+import org.littletonrobotics.junction.wpilog.WPILOGWriter;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.command3.button.CommandXboxController;
 import org.wpilib.command3.button.RobotModeTriggers;
-import org.wpilib.driverstation.DriverStation;
-import org.wpilib.framework.OpModeRobot;
-import org.wpilib.system.DataLogManager;
 
 /**
  * The main robot class. The robot's mechanisms live here as public fields. Every OpMode gets a
@@ -26,17 +33,18 @@ import org.wpilib.system.DataLogManager;
  *
  * <p>The framework finds the {@code @Teleop} and {@code @Autonomous} classes in {@code
  * first.robot.opmode} on its own and handles every mode switch, so this class has no per-mode
- * methods. It owns the drivetrain and the driver's controller, sets the joystick drive as the
+ * methods. It owns the mechanisms and the driver's controller, sets the joystick drive as the
  * drivetrain's default command in every mode, and runs the command scheduler every loop.
  */
-public class Robot extends OpModeRobot {
-  // TunerConstants comes from the Tuner X swerve generator. The checked-in file is an EXAMPLE
-  // with fake device IDs and gains - regenerate it from Tuner X for your own robot.
-  public final CommandSwerveDrivetrain drivetrain = TunerConstants.createDrivetrain();
+public class Robot extends LoggedOpModeRobot {
+  /** How often everything runs. Anything that integrates or profiles uses this, never 0.02. */
+  public static final double PERIOD_SECONDS = 0.02;
+
+  public final Drivetrain drivetrain = new Drivetrain();
   // Every camera on the robot, by its NetworkTables name. A second camera is a second string.
   public final Vision vision = new Vision(drivetrain, "limelight");
-
-  // New mechanisms go here as public fields, e.g. public final Arm arm = new Arm();
+  // An example mechanism. Delete it, or copy it for your own.
+  public final Arm arm = new Arm();
 
   public final CommandXboxController driver = new CommandXboxController(0);
 
@@ -49,9 +57,24 @@ public class Robot extends OpModeRobot {
           .withDriveRequestType(DriveRequestType.Velocity); // closed loop, uses the drive gains
 
   public Robot() {
-    // Record every logged value, plus the driver station, to a .wpilog file.
-    DataLogManager.start();
-    DriverStation.startDataLog(DataLogManager.getLog());
+    super(PERIOD_SECONDS);
+
+    // AdvantageKit: a .wpilog (./logs in sim, USB on the robot) plus live NetworkTables for
+    // AdvantageScope. Replaying reads an old log and writes a "_replay" one to compare with it.
+    Logger.recordMetadata("ProjectName", "2027-Template");
+    if (RunMode.isReplay()) {
+      Logger.setReplaySource(new WPILOGReader(RunMode.replayLog()));
+      Logger.addDataReceiver(
+          new WPILOGWriter(LogFileUtil.addPathSuffix(RunMode.replayLog(), "_replay")));
+      setUseTiming(false); // replay as fast as the CPU allows
+    } else {
+      Logger.addDataReceiver(new WPILOGWriter());
+      Logger.addDataReceiver(new NT4Publisher());
+    }
+    Logger.start();
+
+    // MUST come after every mechanism above: they are fields, so they have all been built by now.
+    LoggedHardware.initialize();
 
     // Joystick drive, in every mode. Set here instead of in an OpMode so it always exists: when
     // any other drivetrain command ends or is interrupted, the drivetrain goes back to the sticks.
@@ -74,8 +97,16 @@ public class Robot extends OpModeRobot {
   }
 
   @Override
+  public void simulationInit() {
+    // Headless auto-enable for CI runs; does nothing unless -Pmode is given to simulateJavaAgent.
+    SimStartup.autoEnable();
+  }
+
+  @Override
   public void robotPeriodic() {
+    // ORDER MATTERS: read every device before any command looks at one. This is what lets replay
+    // hand the log's values to the same code.
+    LoggedHardware.refreshAll();
     Scheduler.getDefault().run();
-    // Log each new mechanism here, e.g. Telemetry.log("Arm", arm);
   }
 }

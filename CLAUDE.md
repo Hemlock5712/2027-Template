@@ -9,9 +9,13 @@ over cleverness. Its layout and style follow the Gray Matter Workshop code
 
 - There is **no `RobotContainer`**. `first.robot.Robot` holds every mechanism as a public field; each OpMode in
   `first.robot.opmode` gets the `Robot` in its constructor and binds buttons or schedules routines there.
-- A mechanism is one class in `first.robot.mechanisms` that implements `Mechanism` (and `TelemetryLoggable`):
-  commands that hold a setpoint use `runRepeatedly` and never finish; read-side getters (`getPosition`,
-  `isAtTarget`) let routines wait on it; `logTo` writes its signals. Log it from `Robot.robotPeriodic`.
+- A mechanism is ONE file in `first.robot.mechanisms` that implements `Mechanism` (see `Arm.java`): commands
+  that hold a setpoint use `runRepeatedly` and never finish; read-side getters (`getPosition`, `isAtTarget`)
+  let routines wait on it, and `@AutoLogOutput` logs them. Never write `...IO` or `...Sim` classes.
+- **AdvantageKit replay lives in the devices** (`first.robot.hardware`). A mechanism uses `LoggedTalonFX` /
+  `LoggedCANcoder`, never a raw Phoenix device (the build's `checkReplaySafety` fails on one), and never asks
+  whether it is in replay. Its physics in sim is one `motor.simulateArm/Flywheel/Elevator(...)` call. A new kind
+  of device gets a new `Logged...` wrapper in `hardware/`, modelled on `LoggedTalonFX`.
 - Routines are coroutines: `fork` a hold, `waitUntil` the mechanism arrives. In autonomous every wait gets a
   time limit.
 - Driving paths is Myelin, reached as `robot.drivetrain.myelin`. `PathEditorNames.java` and
@@ -31,7 +35,9 @@ flags anything genuinely surprising: a trap, a unit, a constraint. It does not e
 ## Checking a change
 
 `./gradlew build` formats (Spotless), compiles and runs the simulation tests, which start the whole robot and
-drive the Example auto on blue and on red. Run it before calling anything done.
+drive the Example auto on blue and on red. Run it before calling anything done. After changing anything a
+mechanism reads or commands, also run `./gradlew simulateJavaAgent -Pmode=auto:Auto -PstopAfter=12` then
+`./gradlew replayCheck`.
 
 ## Teacher mode: ON by default
 

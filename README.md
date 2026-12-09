@@ -15,13 +15,13 @@ Hemlock 5712's robot-code template for the WPILib **2027 alpha** stack, laid out
 | Path | What |
 | --- | --- |
 | `src/main/java/first/robot/Robot.java` | Owns every mechanism as a public field and the driver's controller; the joystick drive; starts the log |
-| `src/main/java/first/robot/mechanisms/` | One file per mechanism: `Drivetrain` (with `myelin`), `Vision`, and an example `Arm` |
-| `src/main/java/first/robot/hardware/` | The logged devices (`LoggedTalonFX`, `LoggedCANcoder`, `LoggedLimelight`, `LoggedSwerveDrivetrain`) and their simulation |
-| `src/main/java/first/robot/opmode/` | `TeleopOpMode` (button bindings) and `AutoOpMode` (a drop-down of path routines) |
+| `src/main/java/first/robot/mechanisms/` | One file per mechanism: `Drivetrain` (with `myelin`), `Vision`, and the examples `Arm` and `Intake` |
+| `src/main/java/first/robot/hardware/` | The logged devices (`LoggedTalonFX`, `LoggedCANcoder`, `LoggedCANrange`, `LoggedLimelight`, `LoggedSwerveDrivetrain`) and their simulation |
+| `src/main/java/first/robot/opmode/` | `TeleopOpMode` (button bindings) and one class per auto routine: `ExampleAuto`, `PickUpAndScoreAuto` |
 | `src/main/java/first/robot/generated/TunerConstants.java` | **Example** swerve constants. Regenerate from Tuner X for your robot |
 | `src/main/java/first/robot/PathEditorNames.java` | Written by the Myelin editor on every save. Don't edit |
 | `src/main/deploy/paths/` | The Myelin editor's project: `*.path.json`, and `robot.json` / `field.json` once you set them |
-| `src/test/java/first/robot/` | Starts the whole robot in simulation: the Example auto on both alliances, and the arm on a button |
+| `src/test/java/first/robot/` | Starts the whole robot in simulation: both autos on both alliances, and the arm on a button |
 
 ## Getting started
 
@@ -56,7 +56,7 @@ it is now, and writes `<log>_replay.wpilog` to compare with it in AdvantageScope
 
 ```
 ./gradlew replayJava -Preplay=logs/akit_<stamp>.wpilog      # any log, e.g. one off the robot
-./gradlew simulateJavaAgent -Pmode=auto:Auto -PstopAfter=12  # record the Example auto, headless
+./gradlew simulateJavaAgent -Pmode=auto:Example -PstopAfter=12  # record the Example auto, headless
 ./gradlew replayCheck                                        # replay the newest log; fail if any output differs
 ```
 

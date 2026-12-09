@@ -61,7 +61,7 @@ Everything is also published live to NetworkTables (`NT4Publisher`), so Advantag
 | `/RealOutputs/Drivetrain/TranslationSpeedMps`, `OdometryFrequencyHz`, `OdometrySamplesPerLoop` | numbers | Derived health numbers |
 | `/RealOutputs/Drivetrain/WheelForceDemandNewtons` | `double[]` | Force each module's velocity change asks for. Demand, not grip |
 
-**Devices** (`LoggedTalonFX`, `LoggedCANcoder`), one folder per log name:
+**Devices** (`LoggedTalonFX`, `LoggedCANcoder`, `LoggedCANrange`), one folder per log name:
 
 | Key | Meaning |
 | --- | --- |
@@ -72,6 +72,7 @@ Everything is also published live to NetworkTables (`NT4Publisher`), so Advantag
 | `/Hardware/TalonFX/<name>/Connected` | Answered on CAN this loop |
 | `/RealOutputs/Hardware/TalonFX/<name>/Request` | The last control request sent (`MotionMagicVoltage`, `Stop`, ...) |
 | `/Hardware/CANcoder/<name>/PositionRot`, `AbsolutePositionRot`, `VelocityRps`, `Connected` | Encoder |
+| `/Hardware/CANrange/<name>/DistanceMeters`, `SignalStrength`, `IsDetected`, `Connected` | Distance sensor. `/RealOutputs/Intake/HasPiece` is `IsDetected` |
 | `/RealOutputs/BringUp/<name>/MeasuredRatio`, `SensorTravelRot` | Measured gear ratio (`device-bringup`). `NaN` until it moves |
 
 Swerve motors are inside CTRE's `SwerveDrivetrain` and aren't wrapped: no current or volts for them here (use the

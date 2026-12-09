@@ -44,8 +44,9 @@ public final class ReplayCheck {
 
   // Myelin finds the robot's place on a path by refining until it is close enough, so a last-bit
   // difference in the replayed pose can stop it one step earlier: ~1e-10 m. A micron is still
-  // exact.
+  // exact. The velocity Myelin commands from that place carries the same difference.
   private static final String PATH_KEYS = "Path/";
+  private static final String MYELIN_COMMAND_KEY = "Drivetrain/CommandedVelocity";
   private static final double PATH_ABSOLUTE_TOLERANCE = 1e-6;
 
   private record Entry(String name, String type, Map<Long, byte[]> values) {}
@@ -148,7 +149,9 @@ public final class ReplayCheck {
         continue;
       }
       double absoluteTolerance =
-          real.name().startsWith(REAL + PATH_KEYS) ? PATH_ABSOLUTE_TOLERANCE : ABSOLUTE_TOLERANCE;
+          real.name().startsWith(REAL + PATH_KEYS) || real.name().equals(REAL + MYELIN_COMMAND_KEY)
+              ? PATH_ABSOLUTE_TOLERANCE
+              : ABSOLUTE_TOLERANCE;
       if (!equal(a, b, real.type(), absoluteTolerance)) {
         if (mismatches == 0) {
           firstBadTime = time;

@@ -36,7 +36,7 @@ flags anything genuinely surprising: a trap, a unit, a constraint. It does not e
 
 `./gradlew build` formats (Spotless), compiles and runs the simulation tests, which start the whole robot and
 drive the Example auto on blue and on red. Run it before calling anything done. After changing anything a
-mechanism reads or commands, also run `./gradlew simulateJavaAgent -Pmode=auto:Auto -PstopAfter=12` then
+mechanism reads or commands, also run `./gradlew simulateJavaAgent -Pmode=auto:Example -PstopAfter=12` then
 `./gradlew replayCheck`.
 
 ## Skills

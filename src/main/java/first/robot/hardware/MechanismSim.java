@@ -6,6 +6,7 @@ package first.robot.hardware;
 
 import com.ctre.phoenix6.configs.MagnetSensorConfigs;
 import com.ctre.phoenix6.hardware.CANcoder;
+import com.ctre.phoenix6.hardware.CANrange;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.AppliedRotorPolarityValue;
 import com.ctre.phoenix6.signals.SensorDirectionValue;
@@ -116,6 +117,31 @@ final class MechanismSim {
         });
   }
 
+  /**
+   * A game piece that is always there to grab: the sensor sees one once the rollers have pulled
+   * inward (positive volts) for {@code pullInSeconds}, and stops seeing it once they have pushed
+   * outward for {@code pushOutSeconds}.
+   */
+  static void gamePiece(
+      CANrange sensor, TalonFX rollers, double pullInSeconds, double pushOutSeconds) {
+    var sensorSim = sensor.getSimState();
+    sensorSim.setDistance(2.0); // nothing inside at boot; a simulated CANrange starts at 0 m
+    var holding = new boolean[1];
+    var seconds = new double[1]; // how long the rollers have pushed the way that would change it
+    everyLoop(
+        "game piece:" + sensor.getNetwork().getName() + ":" + sensor.getDeviceID(),
+        dt -> {
+          double volts = voltageIn(rollers);
+          boolean changing = holding[0] ? volts < -1.0 : volts > 1.0;
+          seconds[0] = changing ? seconds[0] + dt : 0.0;
+          if (seconds[0] >= (holding[0] ? pushOutSeconds : pullInSeconds)) {
+            holding[0] = !holding[0];
+            seconds[0] = 0.0;
+          }
+          sensorSim.setDistance(holding[0] ? 0.02 : 2.0); // meters; detects under 0.4 m by default
+        });
+  }
+
   /** The volts the simulated Talon is applying, the way it is mounted. */
   private static double voltageIn(TalonFX motor) {
     var motorSim = motor.getSimState();
@@ -166,7 +192,11 @@ final class MechanismSim {
    * Runs {@code step} every robot loop, in every mode, for as long as it is this motor's newest.
    */
   private static void everyLoop(TalonFX motor, Step step) {
-    String device = motor.getNetwork().getName() + ":" + motor.getDeviceID();
+    everyLoop(motor.getNetwork().getName() + ":" + motor.getDeviceID(), step);
+  }
+
+  /** Runs {@code step} every robot loop, for as long as it is the newest under {@code device}. */
+  private static void everyLoop(String device, Step step) {
     newest.put(device, step);
     Scheduler.getDefault()
         .sideload(

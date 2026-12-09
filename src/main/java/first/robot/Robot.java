@@ -4,6 +4,7 @@
 
 package first.robot;
 
+import static first.robot.PathEditorNames.Events;
 import static org.wpilib.units.Units.MetersPerSecond;
 import static org.wpilib.units.Units.RadiansPerSecond;
 import static org.wpilib.units.Units.RotationsPerSecond;
@@ -14,6 +15,7 @@ import first.robot.generated.TunerConstants;
 import first.robot.hardware.LoggedHardware;
 import first.robot.mechanisms.Arm;
 import first.robot.mechanisms.Drivetrain;
+import first.robot.mechanisms.Intake;
 import first.robot.mechanisms.Vision;
 import first.robot.utils.RunMode;
 import first.robot.utils.SimStartup;
@@ -23,6 +25,7 @@ import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.networktables.NT4Publisher;
 import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.littletonrobotics.junction.wpilog.WPILOGWriter;
+import org.wpilib.command3.Command;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.command3.button.CommandXboxController;
 import org.wpilib.command3.button.RobotModeTriggers;
@@ -43,8 +46,9 @@ public class Robot extends LoggedOpModeRobot {
   public final Drivetrain drivetrain = new Drivetrain();
   // Every camera on the robot, by its NetworkTables name. A second camera is a second string.
   public final Vision vision = new Vision(drivetrain, "limelight");
-  // An example mechanism. Delete it, or copy it for your own.
+  // Example mechanisms. Delete them, or copy them for your own.
   public final Arm arm = new Arm();
+  public final Intake intake = new Intake();
 
   public final CommandXboxController driver = new CommandXboxController(0);
 
@@ -75,6 +79,16 @@ public class Robot extends LoggedOpModeRobot {
 
     // MUST come after every mechanism above: they are fields, so they have all been built by now.
     LoggedHardware.initialize();
+
+    // Path events: a marker drawn on a path runs its command when the robot passes it, in every
+    // routine that drives that path. This one only prints a line, which AdvantageKit logs. A robot
+    // would start its intake here instead. Events must not use the drivetrain: the path has it.
+    drivetrain.myelin.on(
+        Events.MIDPOINT,
+        Command.noRequirements(coroutine -> System.out.println("Example: reached the midpoint"))
+            .named("Log Midpoint"));
+    // Stops the robot program, naming it, if a path has an event drawn on it that nothing binds.
+    drivetrain.myelin.requireAllEventsBound();
 
     // Joystick drive, in every mode. Set here instead of in an OpMode so it always exists: when
     // any other drivetrain command ends or is interrupted, the drivetrain goes back to the sticks.

@@ -55,7 +55,7 @@ numbers; update both.
   Don't flip by hand in robot code.
 - The path request in `Drivetrain` uses `ForwardPerspectiveValue.BlueAlliance` so CTRE doesn't turn Myelin's
   output a second time on red. Keep it that way.
-- Test red in sim: `./gradlew simulateJavaAgent -Pmode=auto:Auto -Palliance=red -PstopAfter=12`. CI and
+- Test red in sim: `./gradlew simulateJavaAgent -Pmode=auto:Example -Palliance=red -PstopAfter=12`. CI and
   `./gradlew build` already run the Example auto on both alliances.
 
 ## Checking the frames on a new drivebase

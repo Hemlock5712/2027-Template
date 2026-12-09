@@ -61,7 +61,7 @@ public class Elevator implements Mechanism {
 
 Rules:
 
-- **Devices** are `LoggedTalonFX` / `LoggedCANcoder`, never `new TalonFX(...)`. `./gradlew build` fails on a raw
+- **Devices** are `LoggedTalonFX` / `LoggedCANcoder` / `LoggedCANrange`, never `new TalonFX(...)`. `./gradlew build` fails on a raw
   Phoenix device outside `hardware/` (`checkReplaySafety`). The third argument is the **log name**. It must be
   unique, and a motor and its CANcoder share one (`"Arm"` and `"Arm"`) so `BringUp` can measure the ratio. A
   follower is named `"<leader>/2"`.
@@ -96,7 +96,9 @@ Teleop buttons go in [TeleopOpMode](src/main/java/first/robot/opmode/TeleopOpMod
 robot.driver.b().onTrue(robot.elevator.top());
 ```
 
-An auto routine goes in [AutoOpMode](src/main/java/first/robot/opmode/AutoOpMode.java) as a coroutine:
+An auto routine is its own `@Autonomous` class: copy
+[PickUpAndScoreAuto](src/main/java/first/robot/opmode/PickUpAndScoreAuto.java), rename it, and build the routine
+in the constructor as a coroutine:
 
 ```java
 Command.noRequirements(coroutine -> {
@@ -107,7 +109,8 @@ Command.noRequirements(coroutine -> {
 }).named("Score");
 ```
 
-Register it with `autoChooser.add("Score", score)`. Never `await` a hold: it waits forever.
+`start()` schedules it. The driver station lists every `@Autonomous` by its `name`, and that list is the routine
+picker: there is no dashboard drop-down. Never `await` a hold: it waits forever.
 
 A new OpMode is a new class in `first.robot.opmode` with `@Teleop(name = "...")`, `@Autonomous(...)` or
 `@Utility(...)` and a `(Robot robot)` constructor. It's found at runtime; nothing registers it.
@@ -121,7 +124,8 @@ A new OpMode is a new class in `first.robot.opmode` with `@Teleop(name = "...")`
 
 Add a test to [RobotSimTest](src/test/java/first/robot/RobotSimTest.java) modeled on `yRaisesTheArm`: press
 the button with `XboxControllerSim`, wait until `isAtTarget()`, assert the position. Then
-`./gradlew simulateJavaAgent -Pmode=auto:Auto -PstopAfter=12` and `./gradlew replayCheck` (see `run-replay`).
+`./gradlew simulateJavaAgent -Pmode=auto:Example -PstopAfter=12` and `./gradlew replayCheck` (see `run-replay`).
+A new auto gets a test like `autoPicksUpAndScoresOnBlue`, which enables it by name.
 
 ## A device with no wrapper yet
 

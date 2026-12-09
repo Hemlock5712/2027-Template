@@ -36,5 +36,10 @@ public class TeleopOpMode extends PeriodicOpMode {
     // Y raises the example arm and X lowers it. Each holds after you let go.
     robot.driver.y().onTrue(robot.arm.vertical());
     robot.driver.x().onTrue(robot.arm.horizontal());
+
+    // Hold the right bumper to pick up a game piece, the right trigger to push it out. The rollers
+    // stop when you let go.
+    robot.driver.rightBumper().whileTrue(robot.intake.intake());
+    robot.driver.rightTrigger().whileTrue(robot.intake.eject());
   }
 }

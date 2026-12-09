@@ -27,12 +27,12 @@ jobs:
       # output differs. Red is the run that exercises the path flip.
       - name: Example auto, blue, replays exactly
         run: |
-          ./gradlew simulateJavaAgent -Pmode=auto:Auto -Palliance=blue -PstopAfter=12
+          ./gradlew simulateJavaAgent -Pmode=auto:Example -Palliance=blue -PstopAfter=12
           ./gradlew replayCheck
 
       - name: Example auto, red, replays exactly
         run: |
-          ./gradlew simulateJavaAgent -Pmode=auto:Auto -Palliance=red -PstopAfter=12
+          ./gradlew simulateJavaAgent -Pmode=auto:Example -Palliance=red -PstopAfter=12
           ./gradlew replayCheck
 
       - name: Upload logs

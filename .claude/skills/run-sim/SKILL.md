@@ -24,15 +24,15 @@ real joystick, or AdvantageScope's live view (it reads the NT4 publisher).
 No GUI, no Driver Station, and the robot **enables itself** in the mode you ask for.
 
 ```bash
-./gradlew simulateJavaAgent -PstopAfter=12                          # AUTONOMOUS, the "Auto" OpMode
-./gradlew simulateJavaAgent -Pmode=auto:Auto -Palliance=red -PstopAfter=12
+./gradlew simulateJavaAgent -PstopAfter=12                          # AUTONOMOUS, the "Example" OpMode
+./gradlew simulateJavaAgent -Pmode=auto:Example -Palliance=red -PstopAfter=12
 ./gradlew simulateJavaAgent -Pmode=teleop -PstopAfter=10            # TELEOP, "Teleop"
 ./gradlew simulateJavaAgent -Pmode=disabled -PstopAfter=20          # never enables
 ```
 
 | Property | Effect |
 | --- | --- |
-| `-Pmode=auto` | Enable in AUTONOMOUS (the default). Runs **"Auto"**, which runs the chooser's default, "Example". |
+| `-Pmode=auto` | Enable in AUTONOMOUS (the default). Runs **"Example"**. Pick another auto by name: `-Pmode="auto:Pick Up and Score"`. |
 | `-Pmode=teleop` | Enable in TELEOP. Runs **"Teleop"**. |
 | `-Pmode=utility` | Enable in UTILITY. Runs **"Bring-Up"**, which doesn't ship (`device-bringup`); falls back to the first `@Utility` OpMode, or stays disabled if there are none. |
 | `-Pmode=<mode>:<name>` | The OpMode of that mode whose annotation `name` matches. |
@@ -51,9 +51,9 @@ disabled → enabled edge, and a log with no such edge can't replay (see `run-re
 ### Verifying it worked
 
 ```
-[SimStartup] Headless start: enabled=true mode=AUTONOMOUS opmode="Auto"
-********** Creating OpMode Auto **********
-********** Starting OpMode Auto **********
+[SimStartup] Headless start: enabled=true mode=AUTONOMOUS opmode="Example"
+********** Creating OpMode Example **********
+********** Starting OpMode Example **********
 ```
 
 - No `[SimStartup]` line: you ran `simulateJava` without `-Pmode`.

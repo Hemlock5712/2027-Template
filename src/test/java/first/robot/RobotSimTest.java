@@ -8,16 +8,27 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.wpilib.units.Units.Rotations;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.wpilib.framework.RobotBase;
 import org.wpilib.hardware.hal.AllianceStationID;
 import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.XboxControllerSim;
 
 /** Starts the whole robot program in simulation and checks that it enables. */
 class RobotSimTest {
+  // A test that fails stops before its own disable(). Disable here too, or its routine keeps
+  // driving
+  // into the next test.
+  @AfterEach
+  void disableAfterEachTest() throws InterruptedException {
+    SimRobot.disable();
+  }
+
   @Test
   void teleopEnables() throws InterruptedException {
     SimRobot.start();
@@ -71,10 +82,46 @@ class RobotSimTest {
       throws InterruptedException {
     Robot robot = SimRobot.start();
     DriverStationSim.setAllianceStationId(station);
-    SimRobot.enable(RobotMode.AUTONOMOUS, "Auto");
+    SimRobot.enable(RobotMode.AUTONOMOUS, "Example");
 
     SimRobot.waitUntil(
         20.0, () -> robot.drivetrain.getPose().getTranslation().getDistance(end) < 0.05);
+
+    SimRobot.disable();
+  }
+
+  // "Pick Up and Score" scores at (2.0, 4.0) from the blue corner. On red it is turned around the
+  // field center. Each run starts from the same spot near its own alliance wall.
+  private static final Pose2d BLUE_START = new Pose2d(1.0, 1.0, Rotation2d.ZERO);
+  private static final Pose2d RED_START = new Pose2d(16.541 - 1.0, 8.069 - 1.0, Rotation2d.k180deg);
+  private static final Translation2d BLUE_SCORE = new Translation2d(2.0, 4.0);
+  private static final Translation2d RED_SCORE = new Translation2d(16.541 - 2.0, 8.069 - 4.0);
+
+  @Test
+  void autoPicksUpAndScoresOnBlue() throws InterruptedException {
+    pickUpAndScore(AllianceStationID.BLUE_1, BLUE_START, BLUE_SCORE);
+  }
+
+  @Test
+  void autoPicksUpAndScoresOnRed() throws InterruptedException {
+    pickUpAndScore(AllianceStationID.RED_1, RED_START, RED_SCORE);
+  }
+
+  private static void pickUpAndScore(AllianceStationID station, Pose2d start, Translation2d score)
+      throws InterruptedException {
+    Robot robot = SimRobot.start();
+    DriverStationSim.setAllianceStationId(station);
+    robot.drivetrain.resetPose(start);
+    SimRobot.enable(RobotMode.AUTONOMOUS, "Pick Up and Score");
+
+    // It picks a piece up, then carries it to the scoring spot with the arm raised, and lets go.
+    SimRobot.waitUntil(10.0, () -> robot.intake.hasPiece());
+    SimRobot.waitUntil(
+        15.0,
+        () ->
+            !robot.intake.hasPiece()
+                && robot.drivetrain.getPose().getTranslation().getDistance(score) < 0.05
+                && Math.abs(robot.arm.getPosition().in(Rotations) - 0.25) < 0.01);
 
     SimRobot.disable();
   }

@@ -15,7 +15,7 @@ readings from the log in replay, and mechanisms never know the difference.
 ## The commands
 
 ```bash
-./gradlew simulateJavaAgent -Pmode=auto:Auto -PstopAfter=12    # record
+./gradlew simulateJavaAgent -Pmode=auto:Example -PstopAfter=12    # record
 ./gradlew replayJava                                           # replay the newest logs/akit_*.wpilog
 ./gradlew replayJava -Preplay=logs/akit_26-12-08_15-11-06.wpilog
 ./gradlew replayCheck                                          # replay + compare every output
@@ -71,7 +71,7 @@ can use a number nobody consumed when the log was recorded.
 ## replayCheck: keep replay honest
 
 ```bash
-./gradlew simulateJavaAgent -Pmode=auto:Auto -PstopAfter=12
+./gradlew simulateJavaAgent -Pmode=auto:Example -PstopAfter=12
 ./gradlew replayCheck
 ```
 

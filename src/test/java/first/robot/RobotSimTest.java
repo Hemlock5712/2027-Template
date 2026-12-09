@@ -22,8 +22,7 @@ import org.wpilib.simulation.XboxControllerSim;
 /** Starts the whole robot program in simulation and checks that it enables. */
 class RobotSimTest {
   // A test that fails stops before its own disable(). Disable here too, or its routine keeps
-  // driving
-  // into the next test.
+  // driving into the next test.
   @AfterEach
   void disableAfterEachTest() throws InterruptedException {
     SimRobot.disable();

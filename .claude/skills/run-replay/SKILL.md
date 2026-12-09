@@ -106,6 +106,10 @@ after touching anything in `first/robot/hardware`, or anything a mechanism reads
   (rule 3).
 - Values drift apart over time → something still reads hardware or the wrong clock.
 - 0 keys compared → it picked up a log with no AdvantageKit outputs. Record a fresh one.
+- `./gradlew build` writes a log too (the sim tests start the robot), so `replayCheck` right after a build replays
+  the tests' log. That's a valid check, but record a run first if you meant to check a particular one.
+- A heading of exactly 180° may read −π in one log and +π in the other. `replayCheck` treats those as equal in
+  struct values (`Pose2d`, `Rotation2d`); compare headings the same way in your own scripts.
 
 ## How it's wired
 

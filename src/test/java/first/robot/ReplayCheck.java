@@ -163,7 +163,7 @@ public final class ReplayCheck {
         + " of "
         + times.size()
         + " samples differ, first at "
-        + String.format("%.3f", firstBadTime / 1e6)
+        + String.format("%.3f", firstBadTime / 1e9) // DataLogRecord timestamps are nanoseconds
         + "s";
   }
 
@@ -186,6 +186,13 @@ public final class ReplayCheck {
       if (Double.compare(x, y) == 0) {
         continue;
       }
+      // A heading of exactly 180 degrees can come back as -pi on one side and +pi on the other:
+      // the same angle. Structs are where Rotation2d and Pose2d headings live.
+      if (type.startsWith("struct:")
+          && onAngleSeam(x, absoluteTolerance)
+          && onAngleSeam(y, absoluteTolerance)) {
+        continue;
+      }
       double difference = Math.abs(x - y);
       if (difference > absoluteTolerance
           && difference > RELATIVE_TOLERANCE * Math.max(Math.abs(x), Math.abs(y))) {
@@ -193,5 +200,10 @@ public final class ReplayCheck {
       }
     }
     return true;
+  }
+
+  private static boolean onAngleSeam(double radians, double absoluteTolerance) {
+    double fromPi = Math.abs(Math.abs(radians) - Math.PI);
+    return fromPi <= absoluteTolerance || fromPi <= RELATIVE_TOLERANCE * Math.PI;
   }
 }

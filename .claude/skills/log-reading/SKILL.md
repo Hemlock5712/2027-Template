@@ -1,170 +1,160 @@
 ---
 name: log-reading
-description: How to find and analyze this robot's logs — AdvantageKit .wpilog files (drive telemetry + DS + system stats) and Phoenix .hoot files written by the CANivore. Lists the real keys this code logs, where logs live, and how to read them with AdvantageScope or a scripted DataLogReader. Use after a sim/match run to inspect what the robot did.
+description: How to find and analyze this robot's logs — AdvantageKit .wpilog files and Phoenix .hoot files. Lists the real keys this code logs (drivetrain, arm, devices, vision, bring-up), inputs vs outputs, where logs live, and how to read them with AdvantageScope or a Python DataLogReader script. Use after a sim or match run to inspect what the robot did.
 ---
 
-# Log Reading
+# Log reading
 
 > File links below are relative to the **repo root**, not to this skill's directory.
 
-This template logs with **AdvantageKit, logging-only** — no IO layers and no log-replay. Two kinds
-of logs get written:
-
 | Format | Written by | What's in it |
 | --- | --- | --- |
-| **`.wpilog`** | AdvantageKit (`WPILOGWriter`, wired in [Robot.java](src/main/java/frc/robot/Robot.java)) | Everything passed to `Logger.recordOutput` (all `Drivetrain/*` telemetry), DS state + joysticks, Systemcore system stats, console output |
-| **`.hoot`** | Phoenix 6 / the CANivore, configured in [TunerConstants.java](src/main/java/frc/robot/generated/TunerConstants.java) (`new CANBus("canivore", "./logs/example.hoot")`) | Raw CAN traffic for every Phoenix device (drive/steer TalonFX, CANcoders, Pigeon2, arm, flywheel) at high rate |
+| **`.wpilog`** | AdvantageKit (`WPILOGWriter`, set up in [Robot.java](src/main/java/first/robot/Robot.java)) | Every device reading, every logged output, DS state and joysticks, SystemCore stats, console |
+| **`.hoot`** | Phoenix 6, on real hardware only | Raw CAN signals for every Phoenix device, including the 12 swerve devices |
 
-Start with the `.wpilog` for "what did the robot think/do"; drop to the `.hoot` for low-level
-device signals (applied volts, currents, closed-loop error, CAN health). Note the `.wpilog` records
-at the **50 Hz loop rate** — AdvantageKit keeps one value per key per loop — so high-rate analysis
-(e.g. 250 Hz odometry detail) belongs in the `.hoot`.
+Start with the `.wpilog`. Drop to the `.hoot` for swerve motor current or anything else Phoenix knows but the
+code doesn't read.
+
+Two traps about *when* values land:
+
+- The loop is **50 Hz** (`Robot.PERIOD_SECONDS = 0.02`). Read timestamps anyway; never assume a fixed step.
+- **AdvantageKit only writes a record when a value changes.** Carry values forward (zero-order hold) before
+  integrating or averaging.
 
 ## Where logs live
 
 | Source | Path |
 | --- | --- |
-| Sim `.wpilog` | [logs/](logs/) in the project dir — `akit_<random>.wpilog`, renamed to `akit_<yy-MM-dd_HH-mm-ss>.wpilog` once the time is known. Newest is most recent. |
-| Sim `.hoot` | **None is produced.** The path in `TunerConstants` only takes effect with real Phoenix hardware on the bus — a sim run leaves `logs/` with `.wpilog` files only. Don't go looking for applied volts / stator current in sim; they aren't recorded anywhere. |
-| Real robot `.wpilog` | USB drive `/U/logs` (the `WPILOGWriter` default; pass a path to change it). |
-| Real robot `.hoot` | Wherever the `CANBus` log path points; pull via Tuner X. |
+| Sim | [logs/](logs/), `akit_<yy-MM-dd_HH-mm-ss>.wpilog`. Newest is most recent. No `.hoot` in sim. |
+| Replay | `<log>_replay.wpilog` next to the input. Exclude `*_replay.wpilog` when counting runs. |
+| Robot `.wpilog` | USB drive, `/U/logs`. |
+| Robot `.hoot` | Wherever `SignalLogger` writes (USB drive, else `/home/systemcore/logs`); pull via Tuner X. |
 
-Everything logged is also mirrored **live** to NetworkTables under `/AdvantageKit/...`
-(`NT4Publisher`), so AdvantageScope can watch the same keys in real time.
+Everything is also published live to NetworkTables (`NT4Publisher`), so AdvantageScope can watch it in real time.
 
-## What this code actually logs (the `.wpilog` keys)
+## Inputs vs outputs
 
-[Telemetry.java](src/main/java/frc/robot/utils/Telemetry.java) logs the swerve state once per loop
-(sampled from the drivetrain by [DriveMechanism](src/main/java/frc/robot/subsystems/DriveMechanism.java)).
-Outputs land under a **`/RealOutputs/` prefix**:
+- **Inputs**: device readings, at the top level (`/Drivetrain/Pose`, `/Hardware/TalonFX/Arm/PositionRot`).
+  Written by `LoggedHardware.refreshAll()`. Replay feeds these back in.
+- **Outputs**: anything the code computed, under **`/RealOutputs/`**. A replay log also has **`/ReplayOutputs/`**,
+  the same keys recomputed by the current code. See `run-replay`.
 
-| Log key | Type | Meaning |
+## The keys
+
+**Drivetrain** ([LoggedSwerveDrivetrain](src/main/java/first/robot/hardware/LoggedSwerveDrivetrain.java)):
+
+| Key | Type | Meaning |
 | --- | --- | --- |
-| `/RealOutputs/Drivetrain/Pose` | `struct:Pose2d` | Odometry pose (blue-alliance origin) |
-| `/RealOutputs/Drivetrain/Velocity` | `struct:ChassisVelocities` | Measured robot-relative chassis velocity |
-| `/RealOutputs/Drivetrain/RawHeading` | `struct:Rotation2d` | Raw gyro yaw |
-| `/RealOutputs/Drivetrain/ModuleStates` | `struct:SwerveModuleVelocity[]` | Per-module measured velocity + angle |
-| `/RealOutputs/Drivetrain/ModuleTargets` | `struct:SwerveModuleVelocity[]` | Per-module commanded targets |
-| `/RealOutputs/Drivetrain/ModulePositions` | `struct:SwerveModulePosition[]` | Per-module distance + angle (estimator inputs) |
-| `/RealOutputs/Drivetrain/TranslationSpeedMps` | `double` | `hypot(vx, vy)` |
-| `/RealOutputs/Drivetrain/RotationSpeedRadPerSec` | `double` | Yaw rate magnitude |
-| `/RealOutputs/Drivetrain/OdometryPeriodSeconds` | `double` | Time between odometry samples |
-| `/RealOutputs/Drivetrain/OdometryFrequencyHz` | `double` | `1 / OdometryPeriod` (≈250 Hz on CAN FD) |
-| `/RealOutputs/Arm/AngleDegrees` | `double` | Measured arm angle. **0° = straight out horizontally** (the `Arm_Cosine` frame), so the presets read: scoring ≈ 30°, **stow = 90°**, intake = 180°. Stow is not 0. |
-| `/RealOutputs/Arm/TargetDegrees` | `double` | Angle the arm is driving toward — graph against `AngleDegrees` |
-| `/RealOutputs/Arm/AtTarget` | `boolean` | `Arm.isAtTarget()`; what the stow autos wait on |
-| `/RealOutputs/Flywheel/SpeedRps` | `double` | Measured wheel speed, rotations/sec (target is 25) |
-| `/RealOutputs/Flywheel/AtTarget` | `boolean` | `Flywheel.isAtTarget()` |
-| `/RealOutputs/Superstructure/Scoring` | `boolean` | True while the StateMachine demo is in its Scoring state. **Only written by the "State Machine (no driving)" teleop** — it never appears in an autonomous log. |
+| `/Drivetrain/Pose` | `struct:Pose2d` | CTRE's odometry pose. Input. **Nothing drives on it**; see `EstimatedPose` |
+| `/Drivetrain/Velocity` | `struct:ChassisVelocities` | Measured robot-relative velocity |
+| `/Drivetrain/RawHeading`, `/Drivetrain/Rotation3d` | `Rotation2d`, `Rotation3d` | Gyro yaw; full orientation (pitch and roll too) |
+| `/Drivetrain/ModuleVelocities`, `ModuleTargets`, `ModulePositions` | `SwerveModuleVelocity[]` / `SwerveModulePosition[]` | Per module: measured, commanded, distance + angle |
+| `/Drivetrain/OdometryValid` | `boolean` | False when CTRE's odometry fell behind: the pose is stale. Check first when a pose freezes |
+| `/Drivetrain/OnCanFd` | `boolean` | True on a CANivore |
+| `/Drivetrain/OperatorForwardDirection` | `struct:Rotation2d` | Driver's forward: 0 on blue, π on red |
+| `/Drivetrain/SampleTimestamps`, `SampleHeadings`, `SamplePositions` | arrays | Every odometry sample since last loop; positions are **four per timestamp, flattened** |
+| `/Drivetrain/OdometryPeriodSeconds`, `TimestampSeconds` | `double` | Odometry timing |
+| `/RealOutputs/Drivetrain/EstimatedPose` | `struct:Pose2d` | **Our** pose: what `getPose()` returns and Myelin follows. Recomputes in replay |
+| `/RealOutputs/Drivetrain/EstimatedPoseErrorMeters` | `double` | Gap between ours and CTRE's. A jump means the recomputation broke |
+| `/RealOutputs/Drivetrain/Request` | `string` | The `SwerveRequest` in force (`ApplyFieldVelocity` while Myelin drives) |
+| `/RealOutputs/Drivetrain/CommandedVelocity` | `struct:ChassisVelocities` | What the code asked for. Graph against `Velocity` |
+| `/RealOutputs/Drivetrain/TranslationSpeedMps`, `OdometryFrequencyHz`, `OdometrySamplesPerLoop` | numbers | Derived health numbers |
+| `/RealOutputs/Drivetrain/WheelForceDemandNewtons` | `double[]` | Force each module's velocity change asks for. Demand, not grip |
 
-Also present, logged by AdvantageKit itself (all verified in a real sim log):
+**Devices** (`LoggedTalonFX`, `LoggedCANcoder`, `LoggedCANrange`), one folder per log name:
 
-| Log key | Meaning |
+| Key | Meaning |
 | --- | --- |
-| `/DriverStation/Enabled`, `/DriverStation/RobotMode` | Enabled flag + mode — use to find **enabled** transitions |
-| `/DriverStation/OpMode`, `/DriverStation/OpModeId` | The selected OpMode (name + id) — which mode/routine was running |
-| `/DriverStation/Joystick0..5/*` | Joystick/controller data (axes, buttons, POVs) |
-| `/DriverStation/MatchType`, `MatchNumber`, `EventName`, `GameData`, `AllianceStation` | Match info |
-| `/SystemStats/*` | Systemcore health: `BatteryVoltage`, `CPU/*`, `Memory/*`, `IMU/*`, `Network/CAN0..4/*`, `Faults/*` |
-| `/RealOutputs/Console` | Captured console output (`System.out` + errors) |
-| `/RealOutputs/Logger/*`, `/RealOutputs/LoggedRobot/*` | AdvantageKit's own timing diagnostics |
-| `/RealMetadata/ProjectName` | Metadata recorded at startup |
+| `/Hardware/TalonFX/<name>/PositionRot`, `VelocityRps` | Mechanism position and speed (after the feedback config) |
+| `/Hardware/TalonFX/<name>/RotorPositionRot` | Raw rotor turns |
+| `/Hardware/TalonFX/<name>/MotorVoltage`, `SupplyCurrentAmps`, `StatorCurrentAmps`, `TorqueCurrentAmps`, `DeviceTempCelsius` | Electrical |
+| `/Hardware/TalonFX/<name>/ClosedLoopReference`, `ClosedLoopError`, `MotionMagicAtTarget` | The motor's own closed loop |
+| `/Hardware/TalonFX/<name>/Connected` | Answered on CAN this loop |
+| `/RealOutputs/Hardware/TalonFX/<name>/Request` | The last control request sent (`MotionMagicVoltage`, `Stop`, ...) |
+| `/Hardware/CANcoder/<name>/PositionRot`, `AbsolutePositionRot`, `VelocityRps`, `Connected` | Encoder |
+| `/Hardware/CANrange/<name>/DistanceMeters`, `SignalStrength`, `IsDetected`, `Connected` | Distance sensor. `/RealOutputs/Intake/HasPiece` is `IsDetected` |
+| `/RealOutputs/BringUp/<name>/MeasuredRatio`, `SensorTravelRot` | Measured gear ratio (`device-bringup`). `NaN` until it moves |
 
-> **Want a new key in the log?** Call `Logger.recordOutput("MySubsystem/MyKey", value)` from the
-> main loop — anywhere in a subsystem, command, or OpMode. Or annotate a getter/field with
-> `@AutoLogOutput` on any object reachable from `Robot`'s fields (`AutoLogOutputManager.addObject`
-> is wired in `Robot`). **NetworkTables topics are NOT auto-recorded** — publishing to NT alone no
-> longer puts a value in the log.
+Swerve motors are inside CTRE's `SwerveDrivetrain` and aren't wrapped: no current or volts for them here (use the
+`.hoot`).
 
-**Finding auto/teleop start:** `/DriverStation/Enabled` flips true at the start of the active mode;
-`/DriverStation/OpMode` tells you by name which OpMode was selected.
+**Mechanisms**: whatever their `@AutoLogOutput` getters say. The Arm:
 
-**Vision keys:** LimelightLib's NT tables (`/limelight-br/*` raw results, `/limelight_telemetry/*`
-accepted/rejected estimates, `/limelightshared/robot_orientation_set`) are **live-only now** — view
-them in AdvantageScope while connected, but they are not recorded to the `.wpilog` (nothing routes
-them through `Logger`). In **sim there is no Limelight**, so they're empty anyway.
+| Key | Meaning |
+| --- | --- |
+| `/RealOutputs/Arm/Position` | Measured angle, **rotations**. 0 = horizontal (`Arm_Cosine`), 0.25 = vertical. Sim starts hanging at -0.25 |
+| `/RealOutputs/Arm/TargetPosition` | Where it's driving to, rotations |
+| `/RealOutputs/Arm/AtTarget` | `isAtTarget()`: within 1° |
 
-## Reading `.wpilog` — AdvantageScope (interactive)
+**Vision**: `Hardware/Limelight/<camera>/*` holds the whole frame as inputs (tx/ty, poses, per-tag ids,
+ambiguity, distances, std devs, IMU), in parallel arrays tied together by `FrameIndices` / `TagFrameIndices`.
+`/RealOutputs/Vision/<camera>/Offered`, `Accepted` and `AcceptedPose` are our decisions. In sim the frame arrays
+are empty and `Accepted` is 0: there's no vision sim.
 
-Open the `.wpilog` in **AdvantageScope** ("Open Log"). It decodes the struct schemas embedded in the
-log, so `Drivetrain/Pose` drops onto the 2D/3D field view and `ModuleStates`/`ModulePositions`
-render on the swerve widget; the Console tab shows `/RealOutputs/Console`. Best when you don't yet
-know which keys matter. Tabular CSV export is available for any selection.
+**AdvantageKit's own**: `/DriverStation/Enabled`, `RobotMode`, `OpMode` (find when what was running),
+`/DriverStation/Joystick0..5/*`, `/SystemStats/*` (SystemCore health, flat in sim), `/RealOutputs/Console`,
+`/RealOutputs/LoggedRobot/UserCodeMS` (our share of each loop), `/RealOutputs/Logger/*`,
+`/RealOutputs/LoggedOpModeRobot/GC*`.
 
-## Reading `.wpilog` — scripted (`wpiutil` DataLogReader)
+**Paths** (Myelin's `PathStatus`, logged by `Drivetrain.logPathStatus` through `withStatusListener`). Written
+only while a path runs; the values stay at their last reading after it ends:
 
-For agent-driven analysis, parse the WPILOG directly. `pip install robotpy-wpiutil` if outside the
-robot JVM. Two-pass pattern (collect entry names, then values):
+| Key | Meaning |
+| --- | --- |
+| `/RealOutputs/Path/Name`, `Phase` | Which path, and `TRACKING` → `TERMINAL` → `FINISHED`. `driveToThenFollow` runs two legs, so the phases repeat |
+| `/RealOutputs/Path/Reference` | `struct:Pose2d`: where the path wants the robot **now**. Same blue-corner frame as `EstimatedPose`, so overlay them |
+| `/RealOutputs/Path/Goal` | `struct:Pose2d`: where the path ends (already turned for red) |
+| `/RealOutputs/Path/CrossTrackMeters` | Sideways miss from the path. The first number to look at when tuning |
+| `/RealOutputs/Path/AlongTrackMeters` | Ahead (+) or behind (−) the plan |
+| `/RealOutputs/Path/HeadingErrorRadians` | Heading miss |
+| `/RealOutputs/Path/MetersPerSecond` vs `PlannedMetersPerSecond` | Actual vs planned speed; also `OmegaRadPerSec` vs `PlannedOmegaRadPerSec` |
+| `/RealOutputs/Path/ProgressMeters`, `RemainingMeters`, `ElapsedSeconds` | How far along this leg is |
+
+> **Want a new key?** Annotate a getter `@AutoLogOutput(key = "Mechanism/Thing")` (any object reachable from
+> `Robot`'s fields), or call `Logger.recordOutput("Mechanism/Thing", value)` from the main loop. NetworkTables
+> topics are **not** recorded.
+
+## AdvantageScope
+
+Open the `.wpilog`. `EstimatedPose` and `Pose` drop onto the 2D/3D field; module arrays go on the swerve widget;
+the Console tab shows `/RealOutputs/Console`. **File → Export Data** with "AdvantageKit Cycles" gives one row per
+loop, for a spreadsheet.
+
+## Python (`robotpy-wpiutil`)
 
 ```python
 from wpiutil.log import DataLogReader
-import struct
+import glob, os, struct
 
-path = "logs/akit_26-07-25_01-34-10.wpilog"
-entries = {}
+path = max((f for f in glob.glob("logs/akit_*.wpilog") if "_replay" not in f), key=os.path.getmtime)
+names = {}
 for r in DataLogReader(path):
     if r.isStart():
         d = r.getStartData()
-        entries[d.entry] = (d.name, d.type)  # d.type e.g. "struct:Pose2d" or "double"
-
-for r in DataLogReader(path):
-    if r.isStart() or r.isFinish() or r.isControl() or r.isSetMetadata():
+        names[d.entry] = d.name
         continue
-    name, typ = entries.get(r.getEntry(), ("", ""))
-    if name == "/RealOutputs/Drivetrain/Pose":
-        ts = r.getTimestamp() / 1e6
+    if r.isFinish() or r.isControl() or r.isSetMetadata():
+        continue
+    if names.get(r.getEntry()) == "/RealOutputs/Drivetrain/EstimatedPose":
         x, y, theta = struct.unpack("<ddd", bytes(r.getRaw()))
-        print(ts, x, y, theta)
+        print(r.getTimestamp() / 1e6, x, y, theta)
 ```
 
-Struct decoding cheat sheet (little-endian; **confirm against the `type` schema string** — these are
-the 2027 `org.wpilib` types):
+Scalars: `r.getDouble()`, `r.getBoolean()`, `r.getInteger()`, `r.getString()`. Structs are little-endian doubles:
+`Pose2d` and `ChassisVelocities` are `<ddd`, `Rotation2d` is `<d`, `SwerveModuleVelocity` / `Position` are `<dd`;
+an array is N of them back to back. **The log's own `/.schema/struct:*` entries are the truth** if a type changes.
 
-| Type | Bytes | `struct.unpack` |
-| --- | --- | --- |
-| `double` | 8 | `<d` |
-| `int64` | 8 | `<q` |
-| `boolean` | 1 | `<?` |
-| `string` | var | `payload.decode("utf-8")` |
-| `struct:Pose2d` | 24 | `<ddd` → (x, y, theta_rad) |
-| `struct:Rotation2d` | 8 | `<d` → theta_rad |
-| `struct:ChassisVelocities` | 24 | `<ddd` → (vx, vy, omega) |
-| `struct:SwerveModuleVelocity` | 16 | `<dd` → (speed_mps, angle_rad) |
-| `struct:SwerveModulePosition` | 16 | `<dd` → (distance_m, angle_rad) |
+## Common questions
 
-Array types (`struct:Foo[]`) are N back-to-back records of the element layout — divide the payload
-length by the element size. AdvantageScope is easier for arrays; use Python for scalar time-series.
-
-## Reading `.hoot` — Phoenix tooling
-
-`.hoot` is CTRE's binary CAN log. Read it with:
-
-- **Tuner X → Log Extractor** (GUI): open the `.hoot`, browse/plot signals, export CSV, or **convert
-  to `.wpilog`** so you can open it in AdvantageScope alongside the AdvantageKit log.
-- **`owlet`** (CTRE's CLI converter, ships with Phoenix Tuner): `owlet <in>.hoot <out>.wpilog`.
-
-Use `.hoot` when you need per-device truth the `Drivetrain/*` summary doesn't show: applied output
-voltage, supply/stator current, closed-loop error/reference, device temperature, CAN bus utilization.
-
-## Common analyses
-
-- **"Did `DriveToPose` reach the goal?"** Plot `Drivetrain/Pose` (x, y, theta) over time; compare the
-  end pose to the routine's goal in [AutonomousOpMode.java](src/main/java/frc/robot/opmodes/AutonomousOpMode.java).
-- **"Did we stall / saturate?"** `Drivetrain/TranslationSpeedMps` near 0 while a command is active →
-  cross-check applied volts / stator current in the `.hoot`.
-- **"Which OpMode ran, and when did it enable?"** `/DriverStation/OpMode` + `/DriverStation/Enabled`.
-- **"Is odometry healthy?"** `Drivetrain/OdometryFrequencyHz` should sit near 250 (CAN FD) and be
-  steady.
-- **"Wheels fighting the target?"** Overlay `Drivetrain/ModuleStates` vs `ModuleTargets` per module.
-- **"Brownout / CAN trouble?"** `/SystemStats/BatteryVoltage`, `/SystemStats/Faults/*`,
-  `/SystemStats/Network/CAN0..4/*`.
-
-## Don'ts
-
-- Don't look for `NT:`-prefixed or `DS:`-prefixed keys — those were the old DataLogManager format.
-  This template's keys live under `/RealOutputs/`, `/DriverStation/`, `/SystemStats/`.
-- Don't look for `/ReplayOutputs/*` or expect a `_replay.wpilog` — logging-only, no replay path.
-  Re-run the sim instead (`run-sim` skill).
-- Don't expect NT topics in the log — only `Logger.recordOutput` / `@AutoLogOutput` values are
-  recorded (that includes the Limelight NT tables: live-only).
-- Don't expect vision keys from a sim log — there's no vision sim.
+- **Did the auto finish the path?** `Path/Phase` reaches `FINISHED`; `EstimatedPose` against `Path/Goal` at the
+  end. In sim both alliances finish within a millimetre.
+- **Where did the path go wrong?** Graph `Path/CrossTrackMeters` and `AlongTrackMeters`, and put `Path/Reference`
+  and `EstimatedPose` on the field view together. Myelin's tuning guide (https://paths.frc5712.com/docs/guides/tuning/)
+  says which setting each error points at.
+- **Which OpMode ran, when did it enable?** `/DriverStation/OpMode` and `/DriverStation/Enabled`.
+- **Did the arm get there?** `Arm/Position` against `Arm/TargetPosition`, and `Arm/AtTarget`.
+- **Is odometry healthy?** `OdometryValid` true, `OdometryFrequencyHz` steady.
+- **Wheels fighting?** `ModuleVelocities` against `ModuleTargets`, per module.
+- **Brownout / CAN trouble?** `/SystemStats/BatteryVoltage`, `/SystemStats/Faults/*`. Robot only.
+- **Is the gear ratio right?** `python tools/bringup_report.py` (`device-bringup`).
+- **What would my change have done?** Replay and compare `RealOutputs` with `ReplayOutputs` (`run-replay`).

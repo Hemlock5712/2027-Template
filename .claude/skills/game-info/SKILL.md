@@ -1,110 +1,122 @@
 ---
 name: game-info
-description: Season/field conventions this codebase enforces — the blue-origin field frame, automatic red-alliance pose flipping (AllianceFlip), the CTRE operator perspective, and AprilTag/target-space conventions. Use whenever a task involves field positions, Pose2d goals, alliance color, red-vs-blue autos, AprilTag IDs, or where the field origin is.
+description: Season and field conventions this code relies on — the two field frames (the robot's blue-corner pose vs Myelin's field-centered coordinates), the kickoff field-size TODO, how Myelin turns paths around for red, the driver's operator perspective, and AprilTag / Limelight conventions. Use whenever a task involves field positions, Pose2d goals, paths, alliance color, red-vs-blue autos, AprilTag IDs, or where the field origin is.
 ---
 
-# Game Info
+# Game info
 
 > File links below are relative to the **repo root**, not to this skill's directory.
 
-What an agent needs to reason about robot behavior *in match context*: the field coordinate frame,
-how alliance color changes things, and where game-specific constants will live. Anything purely
-mechanical / software is in the **`robot-description`** skill instead.
+What you need to reason about the robot *in a match*: field frames, alliance color, and where season-specific
+things go. Code layout is in `robot-description`.
 
-## Season & status
+## Season and status
 
-This is a **WPILib 2027-alpha** template (the 2026→2027 migration target). It ships as a **starting
-point, not a game-specific robot**: the [Arm](src/main/java/frc/robot/subsystems/arm/Arm.java),
-[Flywheel](src/main/java/frc/robot/subsystems/flywheel/Flywheel.java), and superstructure
-[poses](src/main/java/frc/robot/Robot.java) (`stow`/`intake`/`score`) are
-**illustrative examples** of intake-and-shoot mechanics, not the real season's mechanisms. There are
-**no scoring-zone poses yet.** Field dimensions come from the `AprilTagFieldLayout` loaded in
-[AllianceFlip](src/main/java/frc/robot/utils/AllianceFlip.java), currently the **2026** field
-(`AprilTagFields.kDefaultField`) because WPILib has not shipped a 2027 layout.
+A **WPILib 2027-alpha** template, **not a game robot yet**. The [Arm](src/main/java/first/robot/mechanisms/Arm.java)
+and the "Example" path are illustrations. 2027 is expected to be a pick-and-place game; real mechanisms, paths and
+scoring poses come at kickoff. When they do, fill in the TODO sections below and update this skill.
 
-When you implement the real game, fill in the TODO sections below and update this skill.
+## Two field frames: don't mix them
 
-## Field & alliance conventions this codebase enforces
+| | Frame | Used by |
+| --- | --- | --- |
+| **Robot pose** | Origin at the **blue-alliance corner**, x away from the blue wall, y to the left. Doesn't move with alliance. | `drivetrain.getPose()`, `resetPose`, `Drivetrain/EstimatedPose` in the log, vision measurements |
+| **Myelin coordinates** | Field-**centered**, +X toward the **blue** wall, +Y to the left facing that wall (WPILib 2027 final). Drawn for blue. | `.path.json` waypoints, `myelin.driveTo(pose)`, named points, `myelin.point(...)` |
 
-Respect these as project conventions rather than re-deriving them:
+`Myelin.load(...).withCornerOrigin(FIELD_LENGTH, FIELD_WIDTH)` in
+[Drivetrain](src/main/java/first/robot/mechanisms/Drivetrain.java) converts between them, because WPILib
+alpha-7 and alpha-8 still measure odometry from the blue corner. It maps a pose to `(L/2 − x, W/2 − y,
+heading + 180°)`, negates `vx`/`vy`, and converts goals and outgoing velocities too. Without it the robot drives
+away from the path. Delete the line once WPILib moves the origin to the field center.
 
-- **Field origin is blue alliance.** Odometry pose ([DriveMechanism.getPose](src/main/java/frc/robot/subsystems/DriveMechanism.java))
-  is always in the **blue-alliance-origin** frame (the CTRE/Phoenix convention — the origin does
-  **not** move with alliance). Field poses you hand to [DriveToPose](src/main/java/frc/robot/commands/DriveToPose.java)
-  are blue-origin (see the comments in [AutonomousOpMode.java](src/main/java/frc/robot/opmodes/AutonomousOpMode.java):
-  "x forward from the blue wall, y left").
-- **Alliance affects the driver's *perspective*, not the field origin.** The drivetrain applies an
-  **operator perspective** in [CommandSwerveDrivetrain.applyOperatorPerspective](src/main/java/frc/robot/subsystems/CommandSwerveDrivetrain.java):
-  blue sees forward as `0°`, red sees forward as `180°`. So "push the stick away from you" means
-  "downfield" for both drivers, even though the field frame is fixed. This is driven every loop from
-  [DriveMechanism](src/main/java/frc/robot/subsystems/DriveMechanism.java) and only re-applies while
-  disabled (or once at startup), so it won't change behavior mid-enable.
-- **Read alliance via `MatchState`, not `DriverStation` on the hot path.** The perspective code uses
-  `org.wpilib.driverstation.MatchState.getAlliance()`. Follow that pattern; don't scatter alliance
-  reads through subsystem code.
-- **Pose flipping is automatic — author every pose blue-origin.**
-  [AllianceFlip](src/main/java/frc/robot/utils/AllianceFlip.java) does the **ROTATE** symmetry recent
-  fields use (`x → fieldLength - x`, `y → fieldWidth - y`, `θ → θ + 180°`), reading alliance via
-  `MatchState.getAlliance()` and treating an unknown alliance as blue. Field dimensions come from
-  `AprilTagFieldLayout.loadField(AprilTagFields.kDefaultField)`, so they track the season instead of
-  being hardcoded — **`kDefaultField` is still the 2026 field; swap it when WPILib ships 2027.**
-  [DriveToPose](src/main/java/frc/robot/commands/DriveToPose.java) calls `AllianceFlip.apply` in
-  `initialize()` (not in the constructor — the alliance isn't known when an OpMode is built), so
-  passing it a blue pose is all a routine ever needs to do. **Don't copy MIRROR-symmetry flip code
-  from older (2024/2025) projects.**
+One exception: `myelin.driveToMeasured(() -> pose)` takes a pose in the **robot's own pose frame** (from a
+camera, say) and never turns it for red.
 
-## AprilTags / vision
+Concretely: the Example path's last waypoint is `(3.0, 0.5)` in the editor, and on blue the robot ends at
+`(16.541/2 − 3.0, 8.069/2 − 0.5)` in its own pose
+([RobotSimTest](src/test/java/first/robot/RobotSimTest.java) asserts this). **Don't hand-convert
+coordinates**: draw in the editor, pass Myelin its own frame, and check the end pose in a sim test.
 
-- The robot reads AprilTags only through **Limelights** (two cameras, NT names `"limelight-br"` /
-  `"limelight-bl"`), via the official **LimelightLib 2** vendordep (`com.limelightvision.Limelight`
-  objects owned as fields on `Robot`).
-  [Vision.java](src/main/java/frc/robot/subsystems/vision/Vision.java) fuses their AprilTag pose
-  estimates into the drivetrain's pose estimator (`Vision.registerAll` in `Robot`).
-  [DriveToTag](src/main/java/frc/robot/commands/DriveToTag.java) works in the **tag's frame**
-  (`FiducialTarget.getRobotPose_TargetSpace()`) and drives to the Limelight's configured POI
-  standoff — so it is **alliance-agnostic** (it doesn't care about field origin at all).
-- **2027 Limelight coordinate convention (breaking vs 2026):** everything is unified NWU
-  right-handed. Target space is **+X out of the tag face, +Y to the tag's left, +Z up**, so a robot
-  parked facing the tag has yaw **±180°** in tag space, not 0 — `DriveToTag` drives yaw to π.
-  Camera firmware must be 2027.0+, and camera-side config (mount pitch/side signs, POI z-component)
-  must be re-entered per the migration guide.
-- There is **no vision in simulation** (no PhotonVision sim), so tag-based behavior can only be
-  validated on real hardware. See the `run-sim` skill.
-- For canonical tag IDs / poses, use the season's WPILib `AprilTagFieldLayout` (not yet loaded in
-  code) and the Limelight's field map. Don't assume a prior season's tag layout.
+## Field size: kickoff TODO
+
+`FIELD_LENGTH = 16.541` and `FIELD_WIDTH = 8.069` in `Drivetrain` are placeholders (marked `TODO at kickoff`). The
+corner conversion and red flipping both use them, so a wrong size shows up as **red autos ending in the wrong
+place while blue is fine**. Set them from the season's game manual. The sim test's end poses use the same
+numbers; update both.
+
+## Red alliance
+
+- **Author everything from the blue side.** Paths, `driveTo` poses and named points are drawn for blue. On red,
+  Myelin turns them around the field center (`"redFrame": "RED_HALF_TURN"` in
+  [.pathproject.json](src/main/deploy/paths/.pathproject.json)) when each path command **starts**, so the alliance
+  read is the one at that moment, not when the OpMode was built.
+- That's the half-turn (rotational) symmetry recent fields use. If the 2027 field is mirrored instead, Myelin
+  has `.withMirroredField()` and the editor's `redFrame` setting; check the Myelin docs and change it there.
+  Don't flip by hand in robot code.
+- The path request in `Drivetrain` uses `ForwardPerspectiveValue.BlueAlliance` so CTRE doesn't turn Myelin's
+  output a second time on red. Keep it that way.
+- Test red in sim: `./gradlew simulateJavaAgent -Pmode=auto:Example -Palliance=red -PstopAfter=12`. CI and
+  `./gradlew build` already run the Example auto on both alliances.
+
+## Checking the frames on a new drivebase
+
+From the Myelin docs: push the robot by hand toward the red wall, then sideways, then counterclockwise, and
+confirm `Drivetrain/EstimatedPose` x, y and heading (and `Velocity`) change with the signs you expect. Then
+command `driveFieldRelative(new ChassisVelocities(0.5, 0, 0))` and confirm it moves toward red on **either**
+alliance. Do this before the first path.
+
+## Driver perspective
+
+The field frame never moves with alliance; the **driver's "forward"** does. `CommandSwerveDrivetrain
+.applyOperatorPerspective` (called every loop from `Drivetrain`) sets forward to 0° on blue and 180° on red, read
+through `MatchState.getAlliance()`, and only changes it while disabled so it can't flip mid-match. Pushing the stick
+away from you means "downfield" for both drivers. Logged as `Drivetrain/OperatorForwardDirection`.
+
+Read alliance through `MatchState`, not `DriverStation`, and keep it out of mechanism code.
+
+## Paths and names
+
+- Paths are drawn in the Myelin editor and saved to `src/main/deploy/paths/`. The editor regenerates
+  [PathEditorNames.java](src/main/java/first/robot/PathEditorNames.java) in package `first.robot`
+  (`settings.javaPackage`), with enums `Paths`, `Events` and `Points`. A renamed path is a compile error, not a
+  runtime surprise. **Don't edit either by hand.**
+- An **event** is a marker on a path: `myelin.on(Events.MIDPOINT, command)` runs the command when the robot passes
+  it. Bind events once, in the OpMode's constructor.
+- A **named point** is a saved spot: `myelin.driveTo(Points.SOMEWHERE, Rotation2d.ZERO)` once the editor has
+  some (the heading is yours to give).
+
+## AprilTags and vision
+
+- Limelights through **LimelightLib 2** (`LoggedLimelight` wrappers). The template has one camera, NT name
+  `"limelight"` (`new Vision(drivetrain, "limelight")` in `Robot`). Add cameras as extra names.
+- [Vision](src/main/java/first/robot/mechanisms/Vision.java) feeds MegaTag estimates into the drivetrain's pose
+  estimator. The trust rules are ours, not the library's, so they replay (`run-replay`).
+- **2027 Limelight convention:** everything is NWU right-handed. Target space is +X out of the tag face, +Y to
+  the tag's left, +Z up, so a robot facing a tag has yaw ±180° in tag space. Camera firmware must be 2027.0+, and
+  camera mount settings must be re-entered per the migration guide.
+- **No vision simulation.** Sim logs have empty Limelight keys. Use a log recorded on the robot.
+- For tag poses, use the season's WPILib `Field` (`org.wpilib.fields`) and the Limelight's field map. Don't assume
+  last season's layout.
 
 ## Field zones / scoring locations
 
-> **Status: TODO.** No named field positions exist in code yet. When autos are added, document the
-> scoring/staging/defensive locations here, keyed to the `Pose2d` constants (blue-origin) or named
-> waypoints, e.g.:
+> **TODO at kickoff.** Save scoring and pickup locations as named points in the Myelin editor, then list them:
 >
-> | Name | Blue pose (x, y, θ) | Defined in |
-> | --- | --- | --- |
-> | `STATION_LEFT` | … | … |
+> | Point | What it is |
+> | --- | --- |
+> | `Points.…` | … |
 >
-> Until then, the **official game manual** and the season `AprilTagFieldLayout` are the source of
-> truth for dimensions and zone names. Don't invent coordinates from memory.
+> Until then the game manual is the source of truth. Don't invent coordinates from memory.
 
 ## Game-piece handling
 
-> **Status: TODO.** The arm + flywheel are placeholder mechanisms. When real manipulators land,
-> document: what pieces the robot holds/scores, the named states (e.g. `EMPTY`/`STAGED`/`SCORING`),
-> which sensor/NT key indicates each, and what auto routines assume about the starting piece.
+> **TODO at kickoff.** Document what the robot holds and scores, the sensor that says it's holding one, and what
+> each auto assumes about the preloaded piece.
 
-## Authoritative references (when this skill is silent or stale)
+## Sources, in order
 
-1. **The current season's FRC game manual** — rules, field dimensions, scoring. Source of truth over
-   anything here.
-2. **The season `AprilTagFieldLayout`** — tag IDs/poses.
-3. The code itself — [TunerConstants](src/main/java/frc/robot/generated/TunerConstants.java) (robot
-   geometry), the OpModes ([opmodes/](src/main/java/frc/robot/opmodes/)) for what routines exist.
-
-## Anti-patterns
-
-- Don't hardcode red-alliance poses, and don't flip by hand. Author blue-origin and let
-  `AllianceFlip` / `DriveToPose` handle red.
-- Don't move the field origin with alliance — only the *driver perspective* flips.
-- Don't read `DriverStation.getAlliance()` directly in subsystem `periodic`/hot paths — go through
-  `MatchState` like `CommandSwerveDrivetrain` does.
-- Don't assume a previous season's field/tag layout, and don't reuse MIRROR-symmetry flip math.
+1. The season's FRC game manual.
+2. The season's WPILib `Field` (`org.wpilib.fields.Fields`).
+3. Myelin's docs, https://paths.frc5712.com/docs/ (frames: /docs/concepts/field-frame/, red:
+   /docs/guides/alliances/).
+4. The code: `TunerConstants` (robot geometry), `opmode/` (what routines exist), `deploy/paths/`.

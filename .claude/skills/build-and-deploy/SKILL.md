@@ -1,6 +1,6 @@
 ---
 name: build-and-deploy
-description: How to compile this project from the command line and put code on the robot — the Java 25 JDK requirement, what spotless does on every build, the SystemCore deploy target (not a roboRIO), and what to check before and after deploying. Use when asked to build, compile, check it still compiles, format the code, deploy, push code to the robot, or when a build fails with "invalid source release 25" or a spotless error.
+description: How to compile this project from the command line and put code on the robot — the Java 25 JDK requirement, what Spotless does on every build, the build's replay-safety check, the SystemCore deploy target (not a roboRIO), and what to check before and after deploying. Use when asked to build, compile, check it still compiles, format the code, deploy, push code to the robot, or when a build fails with "invalid source release 25" or a Spotless error.
 ---
 
 # Building and deploying
@@ -12,74 +12,62 @@ For running in simulation instead, see the `run-sim` skill.
 ## Building
 
 ```bash
-./gradlew build -Dorg.gradle.java.home=C:/Users/Public/wpilib/2027_alpha5/jdk
+./gradlew build -Dorg.gradle.java.home=C:/Users/Public/wpilib/2027_alpha7/jdk
 ```
 
-**The JDK override is mandatory from the command line.** This project is Java 25 source/target, and
-Gradle must itself run on a Java 25 JDK. Without it you get:
-
-```
-invalid source release: 25
-```
-
-That's the single most common build failure here and it means the JDK, not the code. Building from
-the WPILib VS Code extension handles this for you.
-
-Useful variants:
+**The JDK override is mandatory from the command line.** The project is Java 25, and Gradle must itself run on
+a Java 25 JDK. Without it you get `invalid source release: 25`: that's the JDK, not the code. Setting
+`JAVA_HOME` to the same folder also works. Building from the WPILib VS Code extension handles it for you.
 
 | Command | Use |
 | --- | --- |
 | `./gradlew compileJava` | Fastest check that the code compiles. |
-| `./gradlew build` | Compile + spotless + tests. What to run before saying "it builds". |
-| `./gradlew clean compileJava` | When you suspect a stale build directory. |
+| `./gradlew build` | Format + compile + `checkReplaySafety` + the sim tests. Run before saying "it builds". |
 | `./gradlew spotlessApply` | Format only. |
+| `./gradlew checkReplaySafety` | Fails on a raw Phoenix device, Phoenix's clock, or a replay check outside `first/robot/hardware`. |
+| `./gradlew replayCheck` | Replays the newest log and fails if any output differs. See `run-replay`. |
+
+The sim tests in [RobotSimTest](src/test/java/first/robot/RobotSimTest.java) start the whole robot: teleop
+enables, **Y** raises the arm, and the Example auto ends where it should on blue **and** red. A red-only failure
+is almost always field size or alliance flipping (see `game-info`).
 
 ## Spotless runs on every compile
 
-`build.gradle` wires `JavaCompile.dependsOn 'spotlessApply'`, so **Google Java Format reformats your
-files as a side effect of building**. Two consequences:
-
-- Don't hand-format. Write it roughly and let the build fix it.
-- A build can leave your working tree modified even when compilation changed nothing. That's
-  expected, not a bug.
-
-`spotlessCheck` passes on the pinned JDK — no `-x spotless*` exclusion is needed.
+Compiling runs `spotlessApply` (google-java-format), so **the build reformats your files**. Write it roughly and
+let the build fix it. A build can leave the working tree modified even when nothing else changed; that's
+expected. [PathEditorNames.java](src/main/java/first/robot/PathEditorNames.java) is excluded because the Myelin
+editor writes it.
 
 ## Deploying to the robot
 
 ```bash
-./gradlew deploy -Dorg.gradle.java.home=C:/Users/Public/wpilib/2027_alpha5/jdk
+./gradlew deploy -Dorg.gradle.java.home=C:/Users/Public/wpilib/2027_alpha7/jdk
 ```
 
-**The target is SystemCore, not a roboRIO.** The Gradle target is named `systemcore`
-(`deploy.targets.systemcore` in [build.gradle](build.gradle)), the code lands in
-`/home/systemcore`, and static files from `src/main/deploy/` go to `/home/systemcore/deploy`.
-Anything you remember about `/home/lvuser` or `frcUserProgram` does not apply.
-
-Team number comes from [.wpilib/wpilib_preferences.json](.wpilib/wpilib_preferences.json)
-(`5712`), which also pins `projectYear` to `2027_alpha5` — the same toolchain the JDK path above
-points at.
+**The target is SystemCore, not a roboRIO.** Code lands in `/home/systemcore`; `src/main/deploy/` (including the
+Myelin paths) goes to `/home/systemcore/deploy`. Anything about `/home/lvuser` does not apply. The team number
+and `projectYear` come from [.wpilib/wpilib_preferences.json](.wpilib/wpilib_preferences.json).
 
 ### Before you deploy
 
-Deploying is the only thing here with real-world consequences — a robot can move. Check:
+Deploying is the one thing here where a robot can move. Check:
 
 1. **It builds.** `./gradlew build` clean.
-2. **It ran in sim.** See the `run-sim` skill. A clean console is not enough; read the log and
-   confirm the robot did what you meant (`log-reading` skill).
-3. **Gains are not placeholders.** Several files ship values tuned against the *simulation*, not a
-   real robot, and `DriveToTag`'s controllers are all zero. Grep for `TODO` in the files you're
-   about to run.
-4. **Everyone is clear of the robot** and someone is on the disable button.
+2. **It ran in sim**, and you read the log to confirm it did what you meant (`run-sim`, `log-reading`).
+3. **Gains and field size are not placeholders.** The arm's gains are tuned against the simulation, and
+   `FIELD_LENGTH` / `FIELD_WIDTH` in `Drivetrain` are a kickoff TODO. `grep -rn TODO src/main/java`.
+4. **New hardware was brought up** (`device-bringup`): ratio, direction and zero measured, soft limits set.
+5. **Everyone is clear of the robot** and someone is on disable.
 
 ### After deploying
 
-- Watch the driver station console for `********** Starting OpMode <name> **********`. OpModes are
-  discovered at runtime, so a missing one is silent — see the `add-a-mechanism` skill.
-- Logs land on the USB drive at `/U/logs`, not in `./logs` (that's sim). See the `log-reading` skill.
+- Selecting an OpMode prints `********** Creating OpMode <name> **********`; enabling prints `Starting OpMode`.
+  A missing OpMode is silent: check its annotation and package.
+- Logs land on the USB drive (`/U/logs`), not `./logs`. See `log-reading`.
 
 ## Alpha-software caveat
 
-WPILib is pinned to `2027.0.0-alpha-6` on purpose, and Phoenix to `26.50.0-alpha-1`. The OpMode and
-Commands-v3 APIs still move between alphas. **Don't bump versions casually** — a version bump is a
-migration, not an upgrade. See the comment block at the top of [build.gradle](build.gradle).
+WPILib `2027.0.0-alpha-7`, Phoenix `26.70.0-alpha-2`, AdvantageKit `27.0.0-alpha-6` and Myelin
+`2027.0.0-alpha-5` are pinned on purpose. A bump is a migration, not an upgrade. Before bumping AdvantageKit, run
+`tools/upstream_drift.sh` to diff the vendored
+[LoggedOpModeRobot](src/main/java/org/littletonrobotics/junction/LoggedOpModeRobot.java) against upstream.

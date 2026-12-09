@@ -95,8 +95,9 @@ are empty and `Accepted` is 0: there's no vision sim.
 `/RealOutputs/LoggedRobot/UserCodeMS` (our share of each loop), `/RealOutputs/Logger/*`,
 `/RealOutputs/LoggedOpModeRobot/GC*`.
 
-Myelin doesn't log path setpoints to AdvantageKit; judge path following from `CommandedVelocity` and
-`EstimatedPose`.
+Myelin doesn't log path setpoints to AdvantageKit yet; judge path following from `CommandedVelocity` and
+`EstimatedPose`. To add them, `myelin.withStatusListener(status -> ...)` hands over a `PathStatus` (path,
+phase, progress, errors, reference, goal) every loop a path runs; record its fields with `Logger.recordOutput`.
 
 > **Want a new key?** Annotate a getter `@AutoLogOutput(key = "Mechanism/Thing")` (any object reachable from
 > `Robot`'s fields), or call `Logger.recordOutput("Mechanism/Thing", value)` from the main loop. NetworkTables

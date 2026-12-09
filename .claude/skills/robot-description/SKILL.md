@@ -90,7 +90,14 @@ robot.drivetrain.myelin.driveToThenFollow(Paths.EXAMPLE) // drive to the start, 
 robot.drivetrain.myelin.on(Events.MIDPOINT, command)     // run a command when a path passes a marker
 ```
 
-Each returns a `PathCommand`, which is already a `Command`. It has no `.named(...)`. Path, event and point names
+Each returns a `PathCommand`, which is already a `Command`. It has no `.named(...)`. A path finishes within
+2 cm and 1° of its end; loosen it with `.withTolerance(0.05, Rotation2d.fromDegrees(3))`, or end early with
+`.finishWhen(condition)`. Keep the value a `with...` call returns. `AutoOpMode` calls
+`myelin.requireAllEventsBound()` after its `on(...)` bindings, so an event drawn in the editor with no command
+stops the OpMode with the event's name instead of being silently skipped.
+
+**Myelin's docs are the reference: https://paths.frc5712.com/docs/** (API, frames, tuning, telemetry). Myelin
+`2027.0.0-alpha-5` has only been tested in simulation, not on a real robot yet. Path, event and point names
 come from the generated `PathEditorNames` enums (`Paths`, `Events`, `Points`). Field size is a kickoff TODO in
 `Drivetrain` (`FIELD_LENGTH` / `FIELD_WIDTH`, passed to `.withCornerOrigin`). See the `game-info` skill.
 

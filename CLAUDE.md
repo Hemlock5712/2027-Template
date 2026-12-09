@@ -18,8 +18,8 @@ over cleverness. Its layout and style follow the Gray Matter Workshop code
   of device gets a new `Logged...` wrapper in `hardware/`, modelled on `LoggedTalonFX`.
 - Routines are coroutines: `fork` a hold, `waitUntil` the mechanism arrives. In autonomous every wait gets a
   time limit.
-- Driving paths is Myelin, reached as `robot.drivetrain.myelin`. `PathEditorNames.java` and
-  `src/main/deploy/paths/` are written by the Myelin editor: don't edit them by hand.
+- Driving paths is Myelin, reached as `robot.drivetrain.myelin`; its docs are https://paths.frc5712.com/docs/.
+  `PathEditorNames.java` and `src/main/deploy/paths/` are written by the Myelin editor: don't edit them by hand.
 
 ## Code style: comments say WHAT, the website says WHY
 

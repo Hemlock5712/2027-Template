@@ -6,6 +6,7 @@ package first.robot.mechanisms;
 
 import com.ctre.phoenix6.swerve.SwerveModule.DriveRequestType;
 import com.ctre.phoenix6.swerve.SwerveRequest;
+import com.ctre.phoenix6.swerve.SwerveRequest.ForwardPerspectiveValue;
 import first.robot.generated.TunerConstants;
 import first.robot.hardware.LoggedSwerveDrivetrain;
 import frc.team5712.myelin.Myelin;
@@ -39,8 +40,12 @@ public class Drivetrain implements Mechanism {
   // Myelin hands back speeds across the field, always from the blue side, so the request is too.
   // Velocity asks each wheel for an exact speed, so the small corrections at the end of a path
   // still turn the wheels instead of stalling against friction.
+  // BlueAlliance perspective: Myelin already turns paths for red, so the request must not turn them
+  // again.
   private final SwerveRequest.ApplyFieldVelocity pathRequest =
-      new SwerveRequest.ApplyFieldVelocity().withDriveRequestType(DriveRequestType.Velocity);
+      new SwerveRequest.ApplyFieldVelocity()
+          .withForwardPerspective(ForwardPerspectiveValue.BlueAlliance)
+          .withDriveRequestType(DriveRequestType.Velocity);
 
   /**
    * The path library: every path drawn in the Myelin editor, read from {@code deploy/paths} at

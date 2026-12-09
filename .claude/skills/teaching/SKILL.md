@@ -65,6 +65,11 @@ This template is laid out like the workshop code, so the pages line up:
 > with **Myelin** paths and **OpModes** (no `RobotContainer`). The control ideas (PID, feedforward, Motion Magic,
 > swerve, vision, logging) carry over exactly. For how commands are written *here*, use `robot-description`.
 
+### Myelin (our path library)
+
+- Docs: https://paths.frc5712.com/docs/. Start with "The first path" and "Follow a path". The "How it works"
+  section explains the follower, speed plan and traction for students who want the depth.
+
 ### Official docs
 
 - WPILib PID intro: https://docs.wpilib.org/en/stable/docs/software/advanced-controls/introduction/introduction-to-pid.html

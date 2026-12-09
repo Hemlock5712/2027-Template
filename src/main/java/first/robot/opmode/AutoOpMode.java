@@ -37,6 +37,9 @@ public class AutoOpMode extends PeriodicOpMode {
         Command.noRequirements(coroutine -> System.out.println("Example: reached the midpoint"))
             .named("Log Midpoint"));
 
+    // Stops here, naming it, if a path has an event drawn on it that nothing above binds.
+    myelin.requireAllEventsBound();
+
     // driveToThenFollow drives from wherever the robot is to the path's start, then the path.
     final var examplePath = myelin.driveToThenFollow(Paths.EXAMPLE);
 

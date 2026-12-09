@@ -21,12 +21,16 @@ scoring poses come at kickoff. When they do, fill in the TODO sections below and
 | | Frame | Used by |
 | --- | --- | --- |
 | **Robot pose** | Origin at the **blue-alliance corner**, x away from the blue wall, y to the left. Doesn't move with alliance. | `drivetrain.getPose()`, `resetPose`, `Drivetrain/EstimatedPose` in the log, vision measurements |
-| **Myelin coordinates** | Field-**centered**, as drawn in the Myelin editor. | `.path.json` waypoints, `myelin.driveTo(pose)`, named points |
+| **Myelin coordinates** | Field-**centered**, +X toward the **blue** wall, +Y to the left facing that wall (WPILib 2027 final). Drawn for blue. | `.path.json` waypoints, `myelin.driveTo(pose)`, named points, `myelin.point(...)` |
 
 `Myelin.load(...).withCornerOrigin(FIELD_LENGTH, FIELD_WIDTH)` in
 [Drivetrain](src/main/java/first/robot/mechanisms/Drivetrain.java) converts between them, because WPILib
-alpha-7 still measures odometry from the blue corner. Delete that line once WPILib moves the origin to the
-field center.
+alpha-7 and alpha-8 still measure odometry from the blue corner. It maps a pose to `(L/2 − x, W/2 − y,
+heading + 180°)`, negates `vx`/`vy`, and converts goals and outgoing velocities too. Without it the robot drives
+away from the path. Delete the line once WPILib moves the origin to the field center.
+
+One exception: `myelin.driveToMeasured(() -> pose)` takes a pose in the **robot's own pose frame** (from a
+camera, say) and never turns it for red.
 
 Concretely: the Example path's last waypoint is `(3.0, 0.5)` in the editor, and on blue the robot ends at
 `(16.541/2 − 3.0, 8.069/2 − 0.5)` in its own pose
@@ -49,8 +53,17 @@ numbers; update both.
 - That's the half-turn (rotational) symmetry recent fields use. If the 2027 field is mirrored instead, Myelin
   has `.withMirroredField()` and the editor's `redFrame` setting; check the Myelin docs and change it there.
   Don't flip by hand in robot code.
+- The path request in `Drivetrain` uses `ForwardPerspectiveValue.BlueAlliance` so CTRE doesn't turn Myelin's
+  output a second time on red. Keep it that way.
 - Test red in sim: `./gradlew simulateJavaAgent -Pmode=auto:Auto -Palliance=red -PstopAfter=12`. CI and
   `./gradlew build` already run the Example auto on both alliances.
+
+## Checking the frames on a new drivebase
+
+From the Myelin docs: push the robot by hand toward the red wall, then sideways, then counterclockwise, and
+confirm `Drivetrain/EstimatedPose` x, y and heading (and `Velocity`) change with the signs you expect. Then
+command `driveFieldRelative(new ChassisVelocities(0.5, 0, 0))` and confirm it moves toward red on **either**
+alliance. Do this before the first path.
 
 ## Driver perspective
 
@@ -104,4 +117,6 @@ Read alliance through `MatchState`, not `DriverStation`, and keep it out of mech
 
 1. The season's FRC game manual.
 2. The season's WPILib `Field` (`org.wpilib.fields.Fields`).
-3. The code: `TunerConstants` (robot geometry), `opmode/` (what routines exist), `deploy/paths/`.
+3. Myelin's docs, https://paths.frc5712.com/docs/ (frames: /docs/concepts/field-frame/, red:
+   /docs/guides/alliances/).
+4. The code: `TunerConstants` (robot geometry), `opmode/` (what routines exist), `deploy/paths/`.

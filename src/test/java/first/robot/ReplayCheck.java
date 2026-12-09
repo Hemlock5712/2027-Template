@@ -42,6 +42,12 @@ public final class ReplayCheck {
   private static final double RELATIVE_TOLERANCE = 1e-9;
   private static final double ABSOLUTE_TOLERANCE = 1e-12;
 
+  // Myelin finds the robot's place on a path by refining until it is close enough, so a last-bit
+  // difference in the replayed pose can stop it one step earlier: ~1e-10 m. A micron is still
+  // exact.
+  private static final String PATH_KEYS = "Path/";
+  private static final double PATH_ABSOLUTE_TOLERANCE = 1e-6;
+
   private record Entry(String name, String type, Map<Long, byte[]> values) {}
 
   public static void main(String[] args) throws Exception {
@@ -141,7 +147,9 @@ public final class ReplayCheck {
       if (a == null || b == null) {
         continue;
       }
-      if (!equal(a, b, real.type())) {
+      double absoluteTolerance =
+          real.name().startsWith(REAL + PATH_KEYS) ? PATH_ABSOLUTE_TOLERANCE : ABSOLUTE_TOLERANCE;
+      if (!equal(a, b, real.type(), absoluteTolerance)) {
         if (mismatches == 0) {
           firstBadTime = time;
         }
@@ -159,7 +167,7 @@ public final class ReplayCheck {
         + "s";
   }
 
-  private static boolean equal(byte[] a, byte[] b, String type) {
+  private static boolean equal(byte[] a, byte[] b, String type, double absoluteTolerance) {
     if (a.length != b.length) {
       return false;
     }
@@ -179,7 +187,7 @@ public final class ReplayCheck {
         continue;
       }
       double difference = Math.abs(x - y);
-      if (difference > ABSOLUTE_TOLERANCE
+      if (difference > absoluteTolerance
           && difference > RELATIVE_TOLERANCE * Math.max(Math.abs(x), Math.abs(y))) {
         return false;
       }

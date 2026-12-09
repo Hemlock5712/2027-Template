@@ -10,7 +10,9 @@ import com.ctre.phoenix6.swerve.SwerveRequest.ForwardPerspectiveValue;
 import first.robot.generated.TunerConstants;
 import first.robot.hardware.LoggedSwerveDrivetrain;
 import frc.team5712.myelin.Myelin;
+import frc.team5712.myelin.PathStatus;
 import java.util.function.Supplier;
+import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.command3.Scheduler;
@@ -68,7 +70,27 @@ public class Drivetrain implements Mechanism {
                 velocities -> driveFieldRelative(velocities)) // drive like this
             // WPILib alpha-7 still measures from the blue corner. Delete this line once it moves
             // the origin to the field center.
-            .withCornerOrigin(FIELD_LENGTH, FIELD_WIDTH);
+            .withCornerOrigin(FIELD_LENGTH, FIELD_WIDTH)
+            // Every loop a path runs, log where it wants the robot and how far off it is.
+            .withStatusListener(status -> logPathStatus(status));
+  }
+
+  /** Logs one loop of a running path under "Path/". The values stay put after the path ends. */
+  private void logPathStatus(PathStatus status) {
+    Logger.recordOutput("Path/Name", status.path());
+    Logger.recordOutput("Path/Phase", status.phase());
+    Logger.recordOutput("Path/Reference", status.reference()); // where the path wants the robot now
+    Logger.recordOutput("Path/Goal", status.goal()); // where the path ends
+    Logger.recordOutput("Path/ProgressMeters", status.progressMeters());
+    Logger.recordOutput("Path/RemainingMeters", status.remainingMeters());
+    Logger.recordOutput("Path/CrossTrackMeters", status.crossTrackMeters()); // sideways miss
+    Logger.recordOutput("Path/AlongTrackMeters", status.alongTrackMeters()); // ahead or behind
+    Logger.recordOutput("Path/HeadingErrorRadians", status.headingErrorRadians());
+    Logger.recordOutput("Path/MetersPerSecond", status.metersPerSecond());
+    Logger.recordOutput("Path/PlannedMetersPerSecond", status.plannedMetersPerSecond());
+    Logger.recordOutput("Path/OmegaRadPerSec", status.omegaRadPerSec());
+    Logger.recordOutput("Path/PlannedOmegaRadPerSec", status.plannedOmegaRadPerSec());
+    Logger.recordOutput("Path/ElapsedSeconds", status.elapsedSeconds());
   }
 
   /** The mechanism's name. Commands and the log are both named after it. */

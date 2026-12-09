@@ -95,9 +95,19 @@ are empty and `Accepted` is 0: there's no vision sim.
 `/RealOutputs/LoggedRobot/UserCodeMS` (our share of each loop), `/RealOutputs/Logger/*`,
 `/RealOutputs/LoggedOpModeRobot/GC*`.
 
-Myelin doesn't log path setpoints to AdvantageKit yet; judge path following from `CommandedVelocity` and
-`EstimatedPose`. To add them, `myelin.withStatusListener(status -> ...)` hands over a `PathStatus` (path,
-phase, progress, errors, reference, goal) every loop a path runs; record its fields with `Logger.recordOutput`.
+**Paths** (Myelin's `PathStatus`, logged by `Drivetrain.logPathStatus` through `withStatusListener`). Written
+only while a path runs; the values stay at their last reading after it ends:
+
+| Key | Meaning |
+| --- | --- |
+| `/RealOutputs/Path/Name`, `Phase` | Which path, and `TRACKING` → `TERMINAL` → `FINISHED`. `driveToThenFollow` runs two legs, so the phases repeat |
+| `/RealOutputs/Path/Reference` | `struct:Pose2d`: where the path wants the robot **now**. Same blue-corner frame as `EstimatedPose`, so overlay them |
+| `/RealOutputs/Path/Goal` | `struct:Pose2d`: where the path ends (already turned for red) |
+| `/RealOutputs/Path/CrossTrackMeters` | Sideways miss from the path. The first number to look at when tuning |
+| `/RealOutputs/Path/AlongTrackMeters` | Ahead (+) or behind (−) the plan |
+| `/RealOutputs/Path/HeadingErrorRadians` | Heading miss |
+| `/RealOutputs/Path/MetersPerSecond` vs `PlannedMetersPerSecond` | Actual vs planned speed; also `OmegaRadPerSec` vs `PlannedOmegaRadPerSec` |
+| `/RealOutputs/Path/ProgressMeters`, `RemainingMeters`, `ElapsedSeconds` | How far along this leg is |
 
 > **Want a new key?** Annotate a getter `@AutoLogOutput(key = "Mechanism/Thing")` (any object reachable from
 > `Robot`'s fields), or call `Logger.recordOutput("Mechanism/Thing", value)` from the main loop. NetworkTables
@@ -135,8 +145,11 @@ an array is N of them back to back. **The log's own `/.schema/struct:*` entries 
 
 ## Common questions
 
-- **Did the auto finish the path?** `EstimatedPose` at the end against the path's last waypoint (corner frame:
-  see `game-info`), and `Request` leaving `ApplyFieldVelocity`.
+- **Did the auto finish the path?** `Path/Phase` reaches `FINISHED`; `EstimatedPose` against `Path/Goal` at the
+  end. In sim both alliances finish within a millimetre.
+- **Where did the path go wrong?** Graph `Path/CrossTrackMeters` and `AlongTrackMeters`, and put `Path/Reference`
+  and `EstimatedPose` on the field view together. Myelin's tuning guide (https://paths.frc5712.com/docs/guides/tuning/)
+  says which setting each error points at.
 - **Which OpMode ran, when did it enable?** `/DriverStation/OpMode` and `/DriverStation/Enabled`.
 - **Did the arm get there?** `Arm/Position` against `Arm/TargetPosition`, and `Arm/AtTarget`.
 - **Is odometry healthy?** `OdometryValid` true, `OdometryFrequencyHz` steady.

@@ -34,7 +34,7 @@ Graph the two together. They share one time axis.
 | --- | --- |
 | `isAtTarget` tolerances, any threshold or rule | TalonFX gains: they run **on the motor** |
 | Commands, OpModes, auto routines | CTRE's own `Drivetrain/Pose` (its native thread) |
-| Myelin path following: `Drivetrain/CommandedVelocity` | Physics: the robot's response to a new decision |
+| Myelin path following: `Path/*`, `Drivetrain/CommandedVelocity` | Physics: the robot's response to a new decision |
 | Vision gates and trust numbers in [Vision.java](src/main/java/first/robot/mechanisms/Vision.java) | The Limelight's MegaTag solve (needs the image) |
 | `Drivetrain/EstimatedPose` (odometry + vision, recomputed) | |
 
@@ -78,7 +78,9 @@ can use a number nobody consumed when the log was recorded.
 Replays the newest `akit_*` log and compares every output key. With the code unchanged they must agree; if not,
 **some value still comes from hardware instead of the log**. It prints `Compared N output keys` and **fails if N
 is 0**. It ignores `Logger/*`, `LoggedRobot/*`, `LoggedOpModeRobot/*` and `Console` (wall-clock timing), and
-tolerates ~1e-9 relative error (a `Rotation2d` round-trips through cos/sin). CI runs it on blue and red. Run it
+tolerates ~1e-9 relative error (a `Rotation2d` round-trips through cos/sin). `Path/*` keys get 1e-6 absolute:
+Myelin refines the robot's place on the path until it's close enough, and a last-bit pose difference can stop it
+a step earlier (~1e-10 m). CI runs it on blue and red. Run it
 after touching anything in `first/robot/hardware`, or anything a mechanism reads or commands.
 
 ## Rules that keep replay working

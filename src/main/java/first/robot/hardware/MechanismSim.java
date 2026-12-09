@@ -11,9 +11,14 @@ import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.AppliedRotorPolarityValue;
 import com.ctre.phoenix6.signals.SensorDirectionValue;
 import com.ctre.phoenix6.sim.ChassisReference;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.wpilib.command3.Scheduler;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.math.system.Models;
 import org.wpilib.math.util.Units;
@@ -118,23 +123,44 @@ final class MechanismSim {
   }
 
   /**
-   * A game piece that is always there to grab: the sensor sees one once the rollers have pulled
-   * inward (positive volts) for {@code pullInSeconds}, and stops seeing it once they have pushed
-   * outward for {@code pushOutSeconds}.
+   * Game pieces lying on the field. The sensor sees one once the rollers have pulled inward
+   * (positive volts) for {@code pullInSeconds} with the robot's center within {@code reachMeters}
+   * of a piece, which leaves the field. Pushing outward for {@code pushOutSeconds} drops it where
+   * the robot is.
    */
-  static void gamePiece(
-      CANrange sensor, TalonFX rollers, double pullInSeconds, double pushOutSeconds) {
+  static void gamePieces(
+      CANrange sensor,
+      TalonFX rollers,
+      Supplier<Pose2d> robotPose,
+      List<Translation2d> pieces,
+      double reachMeters,
+      double pullInSeconds,
+      double pushOutSeconds) {
     var sensorSim = sensor.getSimState();
     sensorSim.setDistance(2.0); // nothing inside at boot; a simulated CANrange starts at 0 m
+    var onField = new ArrayList<>(pieces);
     var holding = new boolean[1];
     var seconds = new double[1]; // how long the rollers have pushed the way that would change it
     everyLoop(
         "game piece:" + sensor.getNetwork().getName() + ":" + sensor.getDeviceID(),
         dt -> {
           double volts = voltageIn(rollers);
-          boolean changing = holding[0] ? volts < -1.0 : volts > 1.0;
+          Translation2d robot = robotPose.get().getTranslation();
+          Translation2d inReach = null;
+          for (Translation2d piece : onField) {
+            if (piece.getDistance(robot) <= reachMeters) {
+              inReach = piece;
+              break;
+            }
+          }
+          boolean changing = holding[0] ? volts < -1.0 : volts > 1.0 && inReach != null;
           seconds[0] = changing ? seconds[0] + dt : 0.0;
           if (seconds[0] >= (holding[0] ? pushOutSeconds : pullInSeconds)) {
+            if (holding[0]) {
+              onField.add(robot);
+            } else {
+              onField.remove(inReach);
+            }
             holding[0] = !holding[0];
             seconds[0] = 0.0;
           }

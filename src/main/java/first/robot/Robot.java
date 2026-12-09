@@ -48,7 +48,7 @@ public class Robot extends LoggedOpModeRobot {
   public final Vision vision = new Vision(drivetrain, "limelight");
   // Example mechanisms. Delete them, or copy them for your own.
   public final Arm arm = new Arm();
-  public final Intake intake = new Intake();
+  public final Intake intake = new Intake(drivetrain::getPose);
 
   public final CommandXboxController driver = new CommandXboxController(0);
 

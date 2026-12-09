@@ -43,7 +43,9 @@ and builds it with the `Robot` passed to its constructor. Each OpMode binds butt
   `myelin.driveToThenFollow(Paths.EXAMPLE)`.
   [PickUpAndScoreAuto](src/main/java/first/robot/opmode/PickUpAndScoreAuto.java) ("Pick Up and Score") lowers
   the arm and runs the intake, drives to a piece with `.finishWhen(intake::hasPiece)`, raises the arm, drives
-  to the scoring spot, and ejects.
+  to the scoring spot, and ejects. In sim the pieces lie at `Intake.SIM_PIECES` (three per side); the intake
+  picks one up only with the robot's center within 30 cm of it. A piece picked up is gone until the program
+  restarts, and the sim tests share one program, so each test uses its own piece.
 
 OpModes are discovered at runtime, so a missing or misnamed one is silent. The sim console prints
 `********** Creating OpMode <name> **********` when one is selected.
@@ -75,7 +77,7 @@ log instead. Getters use the vendor's names and return units: `motor.getPosition
 | --- | --- | --- |
 | `LoggedTalonFX` | TalonFX, plus `simulateArm/Flywheel/Elevator` | `Hardware/TalonFX/<name>/*` |
 | `LoggedCANcoder` | CANcoder | `Hardware/CANcoder/<name>/*` |
-| `LoggedCANrange` | CANrange, plus `simulateGamePiece` (rollers in for a moment = holding) | `Hardware/CANrange/<name>/*` |
+| `LoggedCANrange` | CANrange, plus `simulateGamePieces` (pieces at field spots; rollers in while on one = holding) | `Hardware/CANrange/<name>/*` |
 | `LoggedLimelight` | LimelightLib 2 camera | `Hardware/Limelight/<name>/*` |
 | `LoggedSwerveDrivetrain` | CTRE `SwerveDrivetrain` (via `CommandSwerveDrivetrain`) | `Drivetrain/*` |
 | `BringUp` | not a device: measures gear ratios from the readings above | `BringUp/<name>/*` |

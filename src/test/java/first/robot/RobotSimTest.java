@@ -5,6 +5,7 @@
 package first.robot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.wpilib.units.Units.Rotations;
 
@@ -58,6 +59,30 @@ class RobotSimTest {
             robot.arm.isAtTarget()
                 && Math.abs(robot.arm.getPosition().in(Rotations) - 0.25) < 0.01);
 
+    SimRobot.disable();
+  }
+
+  @Test
+  void rightBumperPicksUpOnlyOnAPiece() throws InterruptedException {
+    Robot robot = SimRobot.start();
+    // Every test shares one robot program, so a piece picked up here is gone for the others. This
+    // test uses the one at (6.0, 4.0), which no auto drives to.
+    robot.drivetrain.resetPose(new Pose2d(1.0, 1.0, Rotation2d.ZERO));
+    SimRobot.enable(RobotMode.TELEOPERATED, "Teleop");
+    XboxControllerSim driver = new XboxControllerSim(0);
+    driver.setRightBumperButton(true);
+    driver.notifyNewData();
+
+    // Away from every piece, the rollers spin but find nothing.
+    SimRobot.runFor(1.0);
+    assertFalse(robot.intake.hasPiece());
+
+    // On a piece, it picks it up.
+    robot.drivetrain.resetPose(new Pose2d(6.0, 4.0, Rotation2d.ZERO));
+    SimRobot.waitUntil(2.0, () -> robot.intake.hasPiece());
+
+    driver.setRightBumperButton(false);
+    driver.notifyNewData();
     SimRobot.disable();
   }
 

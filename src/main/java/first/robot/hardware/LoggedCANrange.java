@@ -11,8 +11,12 @@ import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusSignal;
 import com.ctre.phoenix6.hardware.CANrange;
 import first.robot.utils.RunMode;
+import java.util.List;
+import java.util.function.Supplier;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.units.measure.Distance;
 
 /**
@@ -81,14 +85,21 @@ public class LoggedCANrange implements LoggedHardware.Device {
   // ---------------------------------------------------------------------------
 
   /**
-   * Simulates a game piece that is always there to grab: this sensor sees one once {@code rollers}
-   * pull inward (positive volts) for {@code pullInSeconds}, and loses it once they push outward for
-   * {@code pushOutSeconds}.
+   * Simulates game pieces lying on the field at {@code pieces} (meters from the blue corner). This
+   * sensor sees one once {@code rollers} pull inward (positive volts) for {@code pullInSeconds}
+   * with the robot's center within {@code reachMeters} of a piece. Pushing outward for {@code
+   * pushOutSeconds} drops it where the robot is.
    */
-  public LoggedCANrange simulateGamePiece(
-      LoggedTalonFX rollers, double pullInSeconds, double pushOutSeconds) {
+  public LoggedCANrange simulateGamePieces(
+      LoggedTalonFX rollers,
+      Supplier<Pose2d> robotPose,
+      List<Translation2d> pieces,
+      double reachMeters,
+      double pullInSeconds,
+      double pushOutSeconds) {
     if (RunMode.current() == RunMode.SIM) {
-      MechanismSim.gamePiece(device, rollers.device(), pullInSeconds, pushOutSeconds);
+      MechanismSim.gamePieces(
+          device, rollers.device(), robotPose, pieces, reachMeters, pullInSeconds, pushOutSeconds);
     }
     return this;
   }

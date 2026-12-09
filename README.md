@@ -21,7 +21,7 @@ Hemlock 5712's robot-code template for the WPILib **2027 alpha** stack, laid out
 | `src/main/java/first/robot/generated/TunerConstants.java` | **Example** swerve constants. Regenerate from Tuner X for your robot |
 | `src/main/java/first/robot/PathEditorNames.java` | Written by the Myelin editor on every save. Don't edit |
 | `src/main/deploy/paths/` | The Myelin editor's project: `*.path.json`, and `robot.json` / `field.json` once you set them |
-| `src/test/java/first/robot/` | Starts the whole robot in simulation: both autos on both alliances, and the arm on a button |
+| `src/test/java/first/robot/` | Starts the whole robot in simulation: both autos on both alliances, the arm and the intake on their buttons |
 
 ## Getting started
 

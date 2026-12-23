@@ -1,0 +1,21 @@
+{
+  "schema": 4,
+  "headingMode": "hold",
+  "waypoints": [
+    { "x": 6.0, "y": -1.0, "tangentDegrees": 180 },
+    { "x": 4.5, "y": 0.0 },
+    { "x": 3.0, "y": 0.5, "tangentDegrees": 180 }
+  ],
+  "rotationTargets": [
+    { "waypoint": 0, "degrees": 180 }
+  ],
+  "facePointZones": [],
+  "constraintZones": [],
+  "events": [
+    { "name": "midpoint", "atWaypoint": 1 }
+  ],
+  "maxMetersPerSecond": 3,
+  "maxMetersPerSecondSquared": 4,
+  "startMetersPerSecond": 0,
+  "endMetersPerSecond": 0
+}

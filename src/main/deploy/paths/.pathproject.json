@@ -1,0 +1,11 @@
+{
+  "schema": 2,
+  "paths": [
+    { "name": "Example", "colour": "#4c9aff", "links": [], "pinned": [] }
+  ],
+  "namedPoints": [],
+  "settings": {
+    "redFrame": "RED_HALF_TURN",
+    "javaPackage": "first.robot"
+  }
+}

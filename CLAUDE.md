@@ -1,45 +1,63 @@
 # CLAUDE.md
 
-This is an **FRC robot teaching template** (WPILib 2027 alpha · Commands v3 · OpModes · CTRE
-swerve). It is used to teach robotics to middle/high-school students, so favor simple, clear
-code and explanations over cleverness.
+This is an **FRC robot teaching template** (WPILib 2027 alpha · Commands v3 · OpModes · CTRE swerve · Myelin
+paths). It is used to teach robotics to middle/high-school students, so favor simple, clear code and explanations
+over cleverness. Its layout and style follow the Gray Matter Workshop code
+(https://github.com/Hemlock5712/Workshop-Code): match it when adding anything.
 
-## Start here
+## How it is wired
 
-- **`ONBOARDING.md`** (repo root) — how the project is wired; read it before changing top-level
-  structure. The big surprise: **there is no `RobotContainer`** (this template uses OpModes).
-- **Skills** (in `.claude/skills/`) hold the deep knowledge — consult the matching one:
-  - `robot-description` — the code map: OpModes, subsystems, commands, where everything lives.
-  - `add-a-mechanism` — step-by-step: adding a new subsystem or OpMode. The most common task.
-  - `game-info` — field frame, alliance flipping, AprilTag/vision conventions.
-  - `run-sim` — running the robot in simulation (GUI and headless agent mode).
-  - `build-and-deploy` — compiling from the CLI and putting code on the robot.
-  - `log-reading` — finding and reading `.wpilog` / `.hoot` logs after a run.
-  - `teaching` — **teacher mode** (see below).
+- There is **no `RobotContainer`**. `first.robot.Robot` holds every mechanism as a public field; each OpMode in
+  `first.robot.opmode` gets the `Robot` in its constructor and binds buttons or schedules routines there.
+- A mechanism is ONE file in `first.robot.mechanisms` that implements `Mechanism` (see `Arm.java`): commands
+  that hold a setpoint use `runRepeatedly` and never finish; read-side getters (`getPosition`, `isAtTarget`)
+  let routines wait on it, and `@AutoLogOutput` logs them. Never write `...IO` or `...Sim` classes.
+- **AdvantageKit replay lives in the devices** (`first.robot.hardware`). A mechanism uses `LoggedTalonFX` /
+  `LoggedCANcoder`, never a raw Phoenix device (the build's `checkReplaySafety` fails on one), and never asks
+  whether it is in replay. Its physics in sim is one `motor.simulateArm/Flywheel/Elevator(...)` call. A new kind
+  of device gets a new `Logged...` wrapper in `hardware/`, modelled on `LoggedTalonFX`.
+- Routines are coroutines: `fork` a hold, `waitUntil` the mechanism arrives. In autonomous every wait gets a
+  time limit.
+- Driving paths is Myelin, reached as `robot.drivetrain.myelin`; its docs are https://paths.frc5712.com/docs/.
+  `PathEditorNames.java` and `src/main/deploy/paths/` are written by the Myelin editor: don't edit them by hand.
 
 ## Code style: comments say WHAT, the website says WHY
 
-The lessons live at **frc5712.com**. Code comments must not re-teach them. A comment says what the
-code does and flags anything genuinely surprising — a trap, a unit, a constraint. It does not
-explain the concept.
+The lessons live at **frc5712.com**. Code comments must not re-teach them. A comment says what the code does and
+flags anything genuinely surprising: a trap, a unit, a constraint. It does not explain the concept.
 
-- One or two lines per comment. No measurement tables, no rhetorical questions, no multi-paragraph
-  rationale. TODOs are one line.
-- Keep warnings, cut explanations. "ORDER MATTERS: these run in registration order" stays;
-  a paragraph on why coroutines are useful goes on the website.
-- Don't create a named constant just to hold a config value used once — put the number directly in
-  the config or constructor call with a short trailing comment.
+- One or two lines per comment. No measurement tables, no rhetorical questions, no multi-paragraph rationale.
+  TODOs are one line.
+- Keep warnings, cut explanations.
+- Don't create a named constant just to hold a config value used once: put the number directly in the config or
+  constructor call with a short trailing comment.
 
-Run `/simplify-comments` to sweep the codebase against this rule.
+## Checking a change
 
-## Teacher mode — ON by default
+`./gradlew build` formats (Spotless), compiles and runs the simulation tests, which start the whole robot and
+drive the Example auto on blue and on red. Run it before calling anything done. After changing anything a
+mechanism reads or commands, also run `./gradlew simulateJavaAgent -Pmode=auto:Example -PstopAfter=12` then
+`./gradlew replayCheck`.
 
-This is a teaching repo, so when you help someone learn or explain *why* the code does something,
-operate in **teacher mode**: follow the **`teaching`** skill — simple words, short answers, one
-idea at a time, and point to the right docs to learn more. Still write correct code; teacher mode
-only changes *how you explain* it.
+## Skills
 
-- A student or mentor can say **"teacher mode off"** to drop the teaching layer for the rest of the
-  session (answer like a normal engineer), and **"teacher mode on"** to bring it back. A mentor
-  doing focused development work will often want it off.
-- To change the permanent default, edit this section (e.g. "OFF by default unless asked").
+`.claude/skills/` holds the detail. Read the matching one before the task:
+
+| Skill | For |
+| --- | --- |
+| `robot-description` | What the code is and where everything lives |
+| `add-a-mechanism` | Adding a mechanism, device wrapper, button or OpMode |
+| `game-info` | Field frames, alliance, Myelin paths, AprilTags, the kickoff TODOs |
+| `build-and-deploy` | Building, formatting, deploying to SystemCore |
+| `run-sim` | GUI and headless sim, `simulateJavaAgent` flags |
+| `log-reading` | Where logs are and every key the code logs |
+| `run-replay` | Replaying logs, `replayCheck`, the rules that keep replay working |
+| `device-bringup` | New hardware: IDs, gear ratio, direction, zero, kG/kV (`tools/`) |
+| `teaching` | How to explain things to students (teacher mode) |
+
+## Teacher mode: ON by default
+
+When you help someone learn or explain *why* the code does something: simple words, short answers, one idea at a
+time, and point to frc5712.com for the depth. Still write correct code; teacher mode only changes how you explain
+it. A student or mentor can say **"teacher mode off"** to answer like a normal engineer for the rest of the
+session, and **"teacher mode on"** to bring it back.

@@ -1,152 +1,143 @@
 ---
 name: add-a-mechanism
-description: Step-by-step procedure for adding a new mechanism (subsystem) or a new OpMode to this robot template — the file to create, the Mechanism/Command shape to copy, how to wire it into Robot, how to give it a simulation model, and how to check it works. Use when asked to add an elevator, intake, climber, shooter, wrist, turret, or any new subsystem; to add a new teleop/autonomous/utility mode; or when a student asks "how do I add a ___ to the robot".
+description: Step-by-step recipe for adding a new mechanism (arm, elevator, flywheel, intake, wrist) to this robot as ONE file in first.robot.mechanisms — devices through LoggedTalonFX/LoggedCANcoder, config inline, one simulate* call, holds that never finish, @AutoLogOutput getters — then wiring it into Robot and an OpMode, and adding a new device wrapper when a vendor's device has none. Use when asked to add, create or scaffold a mechanism, subsystem, motor, sensor, button binding or OpMode.
 ---
 
-# Adding a mechanism or an OpMode
+# Adding a mechanism
 
 > File links below are relative to the **repo root**, not to this skill's directory.
 
-This is the most common task in the repo. Copy the shape that already exists — don't invent a new
-one. [Arm.java](src/main/java/frc/robot/subsystems/arm/Arm.java) is the reference mechanism;
-[Flywheel.java](src/main/java/frc/robot/subsystems/flywheel/Flywheel.java) is the same shape again.
+Copy [Arm.java](src/main/java/first/robot/mechanisms/Arm.java). The whole mechanism is one file: no `...IO`,
+no `...Sim`. Replay and simulation live in the device wrappers in `first/robot/hardware`.
 
-The *concepts* (what a command is, what a gain does) are taught at **frc5712.com**. This skill is
-the procedure.
+## 0. Is the hardware known yet?
 
-## Part 1 — A new mechanism
+If the gear ratio, motor direction or encoder zero are not measured yet, **do the `device-bringup` skill
+first** with a bare file (devices only, no config). Guessed numbers make the first powered move the dangerous
+one.
 
-### 1. Create the class
+## 1. The file
 
-`src/main/java/frc/robot/subsystems/<name>/<Name>.java`, `extends Mechanism`.
-
-The three rules that define the shape:
-
-- **Own the hardware.** The `TalonFX` / `CANcoder` are `private final` fields here and nowhere else.
-- **Keep setters private.** No public `setSpeed()`. The scheduler can only stop two things fighting
-  over a motor if the only way to move it is a command.
-- **Hand out commands.** Public methods return `Command`, built with `runRepeatedly(...)`.
-
-### 2. Configure in the constructor
-
-Follow `Arm`'s constructor order: build a `TalonFXConfiguration`, set neutral mode and inversion,
-set `Slot0` gains and Motion Magic limits **inline** (no named constants for one-use config
-values), set the feedback source, then `TalonFXUtil.applyConfigWithRetries(motor, config)`.
-
-If you configure a **CANcoder**, `refresh()` the existing config first — `apply()` writes every
-field, so building a fresh config zeroes the `MagnetOffset` set in Tuner X. See `Arm`.
-
-### 3. Write the commands
+`src/main/java/first/robot/mechanisms/Elevator.java`:
 
 ```java
-public Command scoring() {
-  return runRepeatedly(() -> setPosition(SCORING_POSITION)).named("scoring (hold)");
+public class Elevator implements Mechanism {
+  private final LoggedTalonFX motor = new LoggedTalonFX(41, TunerConstants.kCANBus, "Elevator");
+
+  private final MotionMagicVoltage positionOut = new MotionMagicVoltage(0);
+
+  // How close counts as "at target".
+  private final Distance tolerance = Inches.of(0.5);
+
+  public Elevator() {
+    // Paste yours from Tuner X. These gains work in simulation; re-tune on the robot.
+    motor.configure(
+        new TalonFXConfiguration()
+            .withMotorOutput(new MotorOutputConfigs().withNeutralMode(NeutralModeValue.Brake))
+            .withSlot0(
+                new Slot0Configs()
+                    .withKG(0.3)
+                    .withKP(40.0)
+                    .withGravityType(GravityTypeValue.Elevator_Static))
+            .withFeedback(new FeedbackConfigs().withSensorToMechanismRatio(10.0)) // 10 motor turns per drum turn
+            .withMotionMagic(
+                new MotionMagicConfigs()
+                    .withMotionMagicCruiseVelocity(4.0)
+                    .withMotionMagicAcceleration(8.0)));
+
+    // Simulate Robot Code only: 2 cm drum, 6 kg carriage, 1.2 m of travel.
+    motor.simulateElevator(DCMotor.getKrakenX60(1), 10.0, 0.02, 6.0, 1.2);
+  }
+
+  /** Move to the top and hold it there. Never finishes. */
+  public Command top() {
+    return runRepeatedly(() -> motor.setControl(positionOut.withPosition(5.0))).named("top");
+  }
+
+  @AutoLogOutput(key = "Elevator/AtTarget")
+  public boolean isAtTarget() { ... }
 }
 ```
 
-**Every one of these is a hold — it never finishes.** Name it `(hold)` so a stuck routine is
-obvious on the dashboard. Never add an "...AndWait" variant; the finish line goes at the call site
-with `.until(...)`. See "Holds never finish" in [ONBOARDING.md](ONBOARDING.md).
+Rules:
 
-### 4. Write `isAtTarget()`
+- **Devices** are `LoggedTalonFX` / `LoggedCANcoder` / `LoggedCANrange`, never `new TalonFX(...)`. `./gradlew build` fails on a raw
+  Phoenix device outside `hardware/` (`checkReplaySafety`). The third argument is the **log name**. It must be
+  unique, and a motor and its CANcoder share one (`"Arm"` and `"Arm"`) so `BringUp` can measure the ratio. A
+  follower is named `"<leader>/2"`.
+- **Config numbers go inline** with a short trailing comment. No named constant for a value used once.
+- **Sim is one call**: `motor.simulateArm(DCMotor, gearRatio, lengthMeters, massKg, encoderOrNull,
+  startRotations)`, `motor.simulateFlywheel(...)` or `motor.simulateElevator(...)`. Read the javadoc in
+  [LoggedTalonFX](src/main/java/first/robot/hardware/LoggedTalonFX.java) for the exact parameters. It does
+  nothing on a robot or in replay, so no `if (isSimulation())`.
+- **Commands hold** with `runRepeatedly(...)` and **never finish**. Name them with a short plain name
+  (`"vertical"`, `"top"`, `"intake"`).
+- **Getters** are what routines wait on: `isAtTarget()`, `getPosition()`. Return units (`Angle`, `Distance`).
+  Annotate them `@AutoLogOutput(key = "<Mechanism>/<Thing>")` and they are logged every loop.
+- **Never ask which mode you are in.** No `RunMode`, no `isReplay()` in a mechanism: the build rejects it.
+- Comments say **what**, not why; the lessons live on frc5712.com (see `CLAUDE.md`).
 
-Ask the motor controller, don't mirror state in Java. For a Motion Magic **position** mechanism:
+## 2. Put it on the robot
 
-```java
-return motor.getMotionMagicAtTarget().getValue()
-    && Math.abs(motor.getClosedLoopError().getValueAsDouble()) <= TOLERANCE.in(Rotations);
-```
-
-`getMotionMagicAtTarget()` is false before anything commands the mechanism, which is what stops a
-routine reading "already arrived" at startup and skipping its wait. For **velocity**, compare
-`getClosedLoopError()` to a tolerance (see `Flywheel`).
-
-Do **not** use `getClosedLoopReference()` as the target — with Motion Magic that's the profile's
-instantaneous setpoint, not the final goal, so it reads "at target" during the whole travel.
-
-### 5. Add a default command, if idling isn't safe
-
-A mechanism with nothing commanding it falls back to `Mechanism`'s `idle()`, which does **not**
-stop the motor — a TalonFX obeys its last command forever. If yours must stop when unused:
-
-```java
-setDefaultCommand(stop());
-```
-
-An arm holding position is fine. A spinning flywheel is not.
-
-### 6. Give it a simulation model
-
-Without one it never moves in sim, and any routine waiting on `isAtTarget()` hangs. Copy the
-"Simulation only" block at the bottom of `Arm` or `Flywheel`:
-
-```java
-if (Utils.isSimulation()) {
-  Scheduler.getDefault().addPeriodic(this::updateSimulation);
-}
-```
-
-Pick the matching WPILib plant (`SingleJointedArmSim`, `ElevatorSim`, `FlywheelSim`,
-`DCMotorSim`), feed it `motorSim.getMotorVoltage()`, then write the result back to the sim state
-of whichever sensor the closed loop actually reads.
-
-**Sim cannot test feedback configuration** — ratios, fused-vs-remote, magnet offset, inversion —
-because the plant writes the same sensor the loop reads. Verify those on hardware.
-
-### 7. Add it to `Robot`
+In [Robot.java](src/main/java/first/robot/Robot.java), next to `arm`:
 
 ```java
 public final Elevator elevator = new Elevator();
 ```
 
-That's the whole wiring step. If it combines with other mechanisms into a pose, add a method at
-the bottom of [Robot.java](src/main/java/frc/robot/Robot.java) next to `stow()` / `score()`.
+It must be constructed **before** `LoggedHardware.initialize()` runs in the constructor, or its signals stay at
+Phoenix's 100 Hz default. A field initializer satisfies that.
 
-### 8. Log it
+## 3. Bind it
 
-```java
-@AutoLogOutput(key = "Elevator/HeightMeters")
-public double getHeightMeters() { ... }
-```
-
-`AutoLogOutputManager.addObject(this)` in `Robot` picks these up automatically. Log the measured
-value, the target, and `AtTarget` — that trio is what makes tuning possible. Add the new keys to
-the `log-reading` skill.
-
-## Part 2 — A new OpMode
-
-Create `src/main/java/frc/robot/opmodes/<Name>OpMode.java`:
+Teleop buttons go in [TeleopOpMode](src/main/java/first/robot/opmode/TeleopOpMode.java), next to the arm's:
 
 ```java
-@Autonomous(name = "4 - Score And Leave")
-public class ScoreAndLeaveOpMode extends PeriodicOpMode {
-  private final Command routine;
-
-  public ScoreAndLeaveOpMode(Robot robot) {
-    routine = Command.sequence(...).named("Score And Leave");
-  }
-
-  @Override public void start() { Scheduler.getDefault().schedule(routine); }
-  @Override public void end() { Scheduler.getDefault().cancel(routine); }
-}
+robot.driver.b().onTrue(robot.elevator.top());
 ```
 
-- Annotation is `@Teleop`, `@Autonomous`, or `@Utility`. **Number autonomous names** so the driver
-  station list reads as the learning order.
-- Build bindings and routines in the **constructor** — that's the `configureBindings()` equivalent,
-  and bindings made there are automatically scoped to this OpMode.
-- Put a `.withTimeout(...)` on any step that waits on a sensor.
-- Author field poses **blue-origin**; [DriveToPose](src/main/java/frc/robot/commands/DriveToPose.java)
-  flips them for red. See the `game-info` skill.
+An auto routine is its own `@Autonomous` class: copy
+[PickUpAndScoreAuto](src/main/java/first/robot/opmode/PickUpAndScoreAuto.java), rename it, and build the routine
+in the constructor as a coroutine:
 
-**It doesn't appear on the driver station?** Public, non-abstract, annotated with a `name`, in
-`frc.robot` or a subpackage, with a `(Robot robot)` or no-arg public constructor. Discovery is at
-runtime, so a mistake is silent — check the DS console for
-`********** Starting OpMode <name> **********`.
+```java
+Command.noRequirements(coroutine -> {
+  coroutine.fork(robot.elevator.top());   // a hold never finishes, so fork it
+  coroutine.await(Command.waitUntil(robot.elevator::isAtTarget).named("Elevator Up")
+      .withTimeout(Seconds.of(2)));       // every auto wait gets a time limit
+  coroutine.await(robot.drivetrain.myelin.follow(Paths.SCORE));
+}).named("Score");
+```
 
-## Check it works
+`start()` schedules it. The driver station lists every `@Autonomous` by its `name`, and that list is the routine
+picker: there is no dashboard drop-down. Never `await` a hold: it waits forever.
 
-1. `./gradlew build` — see the `build-and-deploy` skill for the JDK requirement.
-2. `./gradlew simulateJavaAgent '-Pmode=auto:<your name>'` — see the `run-sim` skill.
-3. Read the log and confirm the mechanism actually moved — see the `log-reading` skill. A clean
-   console is not proof; a routine can sit forever on a hold and look fine.
+A new OpMode is a new class in `first.robot.opmode` with `@Teleop(name = "...")`, `@Autonomous(...)` or
+`@Utility(...)` and a `(Robot robot)` constructor. It's found at runtime; nothing registers it.
+
+## 4. Check it
+
+```bash
+./gradlew build                                              # format, compile, sim tests
+./gradlew simulateJavaAgent -Pmode=teleop -PstopAfter=10     # does it start?
+```
+
+Add a test to [RobotSimTest](src/test/java/first/robot/RobotSimTest.java) modeled on `yRaisesTheArm`: press
+the button with `XboxControllerSim`, wait until `isAtTarget()`, assert the position. Then
+`./gradlew simulateJavaAgent -Pmode=auto:Example -PstopAfter=12` and `./gradlew replayCheck` (see `run-replay`).
+A new auto gets a test like `autoPicksUpAndScoresOnBlue`, which enables it by name.
+
+## A device with no wrapper yet
+
+A new kind of device (a CANrange, a Pigeon used outside swerve, another vendor's motor) gets a new
+`Logged<Device>` in `first/robot/hardware`, modeled on
+[LoggedCANcoder](src/main/java/first/robot/hardware/LoggedCANcoder.java):
+
+1. An `@AutoLog` inputs class with the readings (`positionRot`, `connected`, ...).
+2. The constructor creates the device, grabs its status signals and calls
+   `LoggedHardware.register(this, logKey, bus, signals...)`.
+3. `updateInputs()` copies the signals into the inputs; `logInputs()` calls `Logger.processInputs`.
+4. Getters with the vendor's names that read from the inputs and return units.
+5. Commands go through a method that logs `<logKey>/Request` and skips the device in replay.
+
+Then a mechanism uses it exactly like `LoggedTalonFX`.

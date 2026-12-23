@@ -1,130 +1,90 @@
 ---
 name: run-sim
-description: Run this robot in simulation — both the normal GUI sim and a headless, auto-enabling mode for agent / CI loops (the simulateJavaAgent Gradle task). Use whenever you need to actually run the robot code in sim, drive an autonomous routine without a human clicking Enable, or produce a log for analysis.
+description: Run this robot in simulation — the normal GUI sim and the headless, auto-enabling simulateJavaAgent task for agent and CI loops (pick the mode, OpMode, alliance and run length). Use whenever you need to actually run the robot code in sim, drive an autonomous routine without a human clicking Enable, or produce a log for analysis or replay.
 ---
 
 # Running the robot in simulation
 
 > File links below are relative to the **repo root**, not to this skill's directory.
 
-This template runs in WPILib desktop simulation with CTRE's Phoenix 6 swerve plant sim. There are
-two ways to launch it.
+WPILib desktop sim, with CTRE's swerve sim for the drivetrain and WPILib plants (`simulateArm` etc.) for
+mechanisms. Gradle needs the Java 25 JDK: see `build-and-deploy`.
 
 ## Normal (interactive) sim
 
-```powershell
+```bash
 ./gradlew simulateJava
 ```
 
-Opens the Swing sim GUI + a Driver Station window. A human picks an OpMode and clicks **Enable**.
-Use this when you want the GUI, Glass widgets, AdvantageScope live view, or a physical joystick.
+Opens the sim GUI and a Driver Station. A human picks an OpMode and clicks **Enable**. Use it for the GUI, a
+real joystick, or AdvantageScope's live view (it reads the NT4 publisher).
 
-## Headless agent sim (auto-enable) — `simulateJavaAgent`
+## Headless agent sim — `simulateJavaAgent`
 
-For agent loops / CI: runs **without the GUI or socket Driver Station**, and **auto-enables** the
-robot in the mode you ask for, so it actually starts playing instead of sitting disabled.
+No GUI, no Driver Station, and the robot **enables itself** in the mode you ask for.
 
-```powershell
-# Headless, robot enters AUTONOMOUS immediately (the default).
-./gradlew simulateJavaAgent
-
-# Headless, robot enters TELEOP immediately.
-./gradlew simulateJavaAgent -Pmode=teleop
-
-# Headless, run the Stow utility OpMode.
-./gradlew simulateJavaAgent -Pmode=utility
-
-# Pick a SPECIFIC OpMode by name: "<mode>:<@Autonomous/@Teleop/@Utility name>".
-./gradlew simulateJavaAgent '-Pmode=auto:2 - Drive To Pose'
+```bash
+./gradlew simulateJavaAgent -PstopAfter=12                          # AUTONOMOUS, the "Example" OpMode
+./gradlew simulateJavaAgent -Pmode=auto:Example -Palliance=red -PstopAfter=12
+./gradlew simulateJavaAgent -Pmode=teleop -PstopAfter=10            # TELEOP, "Teleop"
+./gradlew simulateJavaAgent -Pmode=disabled -PstopAfter=20          # never enables
 ```
-
-You can also apply the headless behavior to the base task: `./gradlew simulateJava -Pheadless -Pmode=auto`.
-`simulateJavaAgent` just makes headless + `mode=auto` the default.
-
-**Each mode has a named default OpMode** (the constants at the top of
-[SimStartup.java](src/main/java/frc/robot/utils/SimStartup.java)) — deliberately named rather than
-"whichever the class scan finds first", because discovery order silently changes the moment anyone
-adds an OpMode. If a default name no longer matches, the run warns, lists the available names, and
-falls back rather than sitting silently disabled.
 
 | Property | Effect |
 | --- | --- |
-| `-Pheadless` | Skip the sim GUI and socket Driver Station. Implied by `simulateJavaAgent`. |
-| `-Pmode=auto` | Auto-enable in AUTONOMOUS (default for `simulateJavaAgent`). Runs **"3 - Drive Stow Drive"** — it exercises the drivetrain *and* the arm, so it's the useful regression test. |
-| `-Pmode=teleop` | Auto-enable in TELEOPERATED. Runs **"Teleop"**. |
-| `-Pmode=utility` | Auto-enable in UTILITY (the renamed "Test"). Runs **"Stow"** — arm only, no drivetrain, so it's the clean way to isolate mechanism behavior. |
-| `-Pmode=<mode>:<name>` | Pick the OpMode of `<mode>` whose annotation `name` matches `<name>`. |
-| (omitted / `-Pmode=disabled`) | Stay disabled. |
+| `-Pmode=auto` | Enable in AUTONOMOUS (the default). Runs **"Example"**. Pick another auto by name: `-Pmode="auto:Pick Up and Score"`. |
+| `-Pmode=teleop` | Enable in TELEOP. Runs **"Teleop"**. |
+| `-Pmode=utility` | Enable in UTILITY. Runs **"Bring-Up"**, which doesn't ship (`device-bringup`); falls back to the first `@Utility` OpMode, or stays disabled if there are none. |
+| `-Pmode=<mode>:<name>` | The OpMode of that mode whose annotation `name` matches. |
+| `-Pmode=disabled` | Stay disabled. With `-PstopAfter`, records a fixed-length disabled log. |
+| `-Palliance=red` / `blue` | Alliance. Unset is blue, so `-Palliance=red` is the only way to test red in sim. |
+| `-PstopAfter=<seconds>` | Exit after N seconds. **Always pass it** from scripts; otherwise it runs until killed. |
+| `-Pheadless` | Headless without auto-enable defaults (`simulateJava -Pheadless -Pmode=...`). |
+| `-PhwSim` | Talk to REAL devices over CAN. Keeps the Driver Station and **never auto-enables**. |
 
-### How auto-enable works
+The default OpMode for each mode is named in [SimStartup.java](src/main/java/first/robot/utils/SimStartup.java).
+If a name stops matching, the run warns, lists what exists, and falls back to the first OpMode of that mode.
 
-It's wired in [build.gradle](build.gradle), [SimStartup.java](src/main/java/frc/robot/utils/SimStartup.java),
-and [Robot.java](src/main/java/frc/robot/Robot.java):
-
-1. `build.gradle` passes the chosen mode to the sim JVM as the system property `frc.sim.startMode`,
-   and skips `wpi.sim.addGui()` / `wpi.sim.addDriverstation()` when headless so nothing competes
-   with the programmatic enable.
-2. `Robot.simulationInit()` calls `SimStartup.arm()` (simulation only).
-3. `SimStartup` looks up the OpMode the framework registered, then drives `DriverStationSim`:
-   `setDsAttached(true)`, `setRobotMode(mode)`, `setOpMode(id)`, `setEnabled(true)`, `notifyNewData()`.
-   (`setRobotMode` **and** `setOpMode` are both required — the opmode id the framework matches on
-   encodes the robot mode in its high bits.)
+The robot **stays disabled for 1.5 s** before enabling. That's deliberate: OpModes schedule their commands on the
+disabled → enabled edge, and a log with no such edge can't replay (see `run-replay`).
 
 ### Verifying it worked
 
-In the console output you should see, in order:
-
 ```
-********** Robot program startup complete **********
-[SimStartup] Headless start: enabled=true mode=AUTONOMOUS opmode="3 - Drive Stow Drive"
-********** Starting OpMode 3 - Drive Stow Drive **********
+[SimStartup] Headless start: enabled=true mode=AUTONOMOUS opmode="Example"
+********** Creating OpMode Example **********
+********** Starting OpMode Example **********
 ```
 
-If `[SimStartup]` is missing, the task wasn't `simulateJavaAgent` and you didn't pass `-Pmode`. If
-you see `No <mode> OpMode named "..." found`, the name didn't match a registered OpMode (check the
-`@Autonomous/@Teleop/@Utility` `name`). `No OpMode found for mode <number>` from the framework means
-the id wasn't set with its mode bits — that's the bug `SimStartup.setRobotMode` exists to prevent.
+- No `[SimStartup]` line: you ran `simulateJava` without `-Pmode`.
+- `No <mode> OpMode named "..." found`: the name didn't match an annotation.
+- "Loop time overrun" / "Watchdog not fed" warnings in the first second are startup noise.
 
-## A typical agent loop
+The log is the newest `logs/akit_*.wpilog`. Hand it to `log-reading`, or `replayCheck` it.
 
-1. `./gradlew simulateJavaAgent` (headless, starts in auto).
-2. Wait until the routine finishes — watch the console (the auto command completes / the drivetrain
-   idles), or set your own timeout. The robot does **not** disable itself when an auto routine ends.
-3. Stop the process to flush the log. On Windows the Gradle daemon spawns the sim JVM; send
-   `Ctrl+Break` (not `Ctrl+C`) so the WPILOG flushes, or `Stop-Process -Name java`. From a script,
-   send `CTRL_BREAK_EVENT` to the process group.
-4. Hand the newest `logs/akit_*.wpilog` to the **`log-reading`** skill.
+## Testing in code instead
 
-## Simulation gotchas specific to this template
+[RobotSimTest](src/test/java/first/robot/RobotSimTest.java) drives the robot through
+[SimRobot](src/test/java/first/robot/SimRobot.java): enable a mode, step time with `runFor(seconds)`, press
+buttons with `XboxControllerSim`, assert on getters. That's the repeatable check, and it runs in
+`./gradlew build`. Prefer adding a test there over reading console output by eye.
 
-- **No vision in sim.** There's no PhotonVision / Limelight sim, so `DriveToTag` (the **A** teleop
-  binding, and any AprilTag align) sees **no targets** and won't converge in sim.
-  Exercise vision on real hardware; use `DriveToPose` / autonomous routines for sim testing.
-- **Physics is CTRE Phoenix 6 swsim only** (no maple-sim rigid-body). The 4 ms sim `Notifier` lives
-  in [CommandSwerveDrivetrain](src/main/java/frc/robot/subsystems/CommandSwerveDrivetrain.java).
-  The arm and flywheel have their own WPILib plants (see the "Simulation only" block at the bottom
-  of each subsystem), ticked from `Scheduler.addPeriodic` at 50 Hz.
-- **Sim cannot test motor *feedback configuration*.** The arm's plant writes the CANcoder position
-  directly (`encoderSim.setRawPosition(...)`) and the closed loop reads that same sensor, so
-  anything about how rotor and sensor relate — `RotorToSensorRatio`, `SensorToMechanismRatio`,
-  fused vs. plain remote, CANcoder magnet offset, sensor inversion — **never enters the control
-  path a sim run exercises.** A green sim proves the control logic, not the device config. Verify
-  that class of change on hardware.
-- **The arm plant updates at 50 Hz, faster than a real CANcoder is read.** Damping (`kD`) that is
-  stable in sim can behave differently on hardware, and vice versa. Treat sim gains as a starting
-  point.
-- **"CAN message is stale" spam at startup** is normal in sim while signals spin up — ignore it.
-- **No log-replay.** AdvantageKit here is logging-only (no IO layer); there is no `-Preplay`. You
-  re-run the sim to test a change, then compare logs.
-- **Gradle needs a Java 25 JDK.** If you see `invalid source release: 25`, point Gradle at the
-  WPILib 2027 toolchain JDK (`-Dorg.gradle.java.home=...` or `org.gradle.java.home` in
-  `gradle.properties`). Building from the WPILib VS Code extension handles this for you.
-- **Gains are sim-tuned, not robot-tuned.** Arm/Flywheel gains are real values that work against
-  the sim plants, so mechanisms do move — but re-tune them on hardware (see `robot-description`).
+## Simulation gotchas
 
-## When NOT to use headless
+- **No vision in sim.** Every `Hardware/Limelight/*` key is logged but empty, and `Vision/*/Accepted` stays 0.
+  To exercise vision, replay a log recorded on the robot.
+- **Sim can't test device feedback config.** The arm plant writes the rotor and the CANcoder itself, so
+  `RotorToSensorRatio`, magnet offset and sensor direction never enter the control path a sim run exercises. A
+  green sim proves control logic, not wiring. Verify that on hardware (`device-bringup`).
+- **Sim can't test follower direction.** Phoenix slaves a simulated follower to its leader and ignores
+  `MotorAlignmentValue`.
+- **Gains are sim-tuned.** The arm's kG/kP work against the plant; re-tune on the robot.
+- **The robot doesn't disable when auto ends.** The drivetrain idles; `-PstopAfter` ends the run.
+- **A killed run may leave the sim JVM alive** holding port 1250. On Windows: `Stop-Process -Name java`.
 
-- Iterating on visualization (Glass, AdvantageScope live) — keep the GUI sim.
-- You want a physical joystick — the headless DS has no joystick remap.
-- Testing real-hardware behavior that sim doesn't model (CTRE closed-loop response, real Limelight
-  tags).
+## Real devices: `-PhwSim`
+
+`-PhwSim` loads the hardware natives, so the program drives **actual motors over CAN**. It never auto-enables:
+you pick the OpMode in the Driver Station, clear the mechanism's path, enable, and disable is the stop button.
+Don't pass `-PstopAfter` here; it counts from program start, not from enable. Close Phoenix Tuner X first: only
+one program can own the CANivore. See `device-bringup`.

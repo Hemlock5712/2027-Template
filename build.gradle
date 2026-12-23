@@ -1,14 +1,15 @@
-// WPILib 2027 is in ALPHA - pinned to alpha-6 on purpose. The OpMode/Commands-v3 APIs are still
+// WPILib 2027 is in ALPHA - pinned to alpha-7 on purpose. The OpMode/Commands-v3 APIs are still
 // moving; do NOT bump this casually. Known-volatile APIs to re-check when updating:
 //   - org.wpilib.opmode "Test" mode was renamed to @Utility (done, in use here)
 //   - UserControls / @UserControlsInstance was REMOVED upstream - do not adopt it (we don't)
 //   - the command-based authoring shape (CommandOpMode/CommandRobot) is still an open proposal
-// See ONBOARDING.md for the OpMode wiring model.
+//   - RobotBase.startRobot takes a Supplier, not a Class (alpha-7)
+//   - Mechanism is an interface, not a base class (alpha-7)
 plugins {
     id "java"
-    id "org.wpilib.GradleRIO" version "2027.0.0-alpha-6"
-    id "com.gradleup.shadow" version "9.3.0"
-    id "com.diffplug.spotless" version "7.0.2"
+    id "application"
+    id "org.wpilib.GradleRIO" version "2027.0.0-alpha-7"
+    id "com.diffplug.spotless" version "8.9.0"
 }
 
 java {
@@ -16,7 +17,7 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
 }
 
-def ROBOT_MAIN_CLASS = "frc.robot.Main"
+def ROBOT_MAIN_CLASS = "first.Main"
 
 // Define my targets (SystemCore) and artifacts (deployable files)
 // This is added by GradleRIO's backing project DeployUtils.
@@ -38,6 +39,8 @@ deploy {
                 // getTargetTypeClass is a shortcut to get the class type using a string
 
                 wpilibJava(getArtifactTypeClass('WPILibJavaArtifact')) {
+                    // Set to true to use debug including JNI, which will drastically impact performance.
+                    debugJni = false
                 }
 
                 // Static files artifact
@@ -54,9 +57,8 @@ deploy {
 
 def deployArtifact = deploy.targets.systemcore.artifacts.wpilibJava
 
-// Set to true to use debug for all targets including JNI, which will drastically impact
-// performance.
-wpi.java.debugJni = false
+// Set to true to use debug for simulation including JNI
+wpi.java.runSimWithDebugJni = false
 
 // Set this to true to enable desktop support.
 def includeDesktopSupport = true
@@ -65,6 +67,7 @@ def includeDesktopSupport = true
 // Also defines JUnit 5.
 dependencies {
     annotationProcessor wpi.java.deps.wpilibAnnotations()
+    annotationProcessor 'org.littletonrobotics.akit:akit-autolog:27.0.0-alpha-6'
     implementation wpi.java.deps.wpilib()
     implementation wpi.java.vendor.java()
 
@@ -91,74 +94,123 @@ test {
     systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
 }
 
-// Simulation configuration (e.g. environment variables).
-//
-// Headless / agent simulation -------------------------------------------------------------------
-//   ./gradlew simulateJava                         -> normal GUI sim (a human clicks Enable)
-//   ./gradlew simulateJavaAgent                    -> headless, robot auto-enables in AUTONOMOUS
-//   ./gradlew simulateJavaAgent -Pmode=teleop      -> headless, auto-enables in TELEOP
-//   ./gradlew simulateJavaAgent -Pmode=auto:"Drive To Pose"  -> pick a specific @Autonomous OpMode
-//   ./gradlew simulateJava -Pheadless -Pmode=auto  -> same headless behavior on the base task
-// SimStartup.java reads the frc.sim.startMode system property wired below; see the run-sim skill.
 def runningAgentSim = gradle.startParameter.taskNames.any { it.endsWith('simulateJavaAgent') }
-def headless = runningAgentSim || project.hasProperty('headless')
+// Replay: ./gradlew replayJava -Preplay=logs/akit_<stamp>.wpilog  (see README.md, "Log replay")
+def wantsReplay = gradle.startParameter.taskNames.any { it.toLowerCase().contains('replay') }
+def newestLog = {
+    def dir = file('logs')
+    if (!dir.isDirectory()) return ''
+    def newest = dir.listFiles().findAll { it.name.startsWith('akit_') && it.name.endsWith('.wpilog') && !it.name.endsWith('_replay.wpilog') }
+                    .max { it.lastModified() }
+    return newest ? newest.path : ''
+}
+// -Preplay=<log>, or the newest recording in ./logs when a replay task was asked for.
+def replayLog = (project.findProperty('replay') ?: (wantsReplay ? newestLog() : '')).toString()
+def headless = runningAgentSim || replayLog || project.hasProperty('headless')
 
-// In headless mode, skip the Swing GUI and the socket DriverStation so nothing competes with the
-// programmatic enable that SimStartup performs via DriverStationSim.
+// -PhwSim talks to REAL devices over CAN, so real motors move. A human has to hold the enable and
+// be able to drop it, which means the Driver Station is not optional there however headless the run.
+def hardwareAttached = project.hasProperty('hwSim')
+
+// The GUI is only worth starting for an interactive session. The Driver Station is separate: skip it
+// only when nothing physical can move, because it is the stop button.
 if (!headless) {
     wpi.sim.addGui().defaultEnabled = true
+}
+if (!headless || hardwareAttached) {
     wpi.sim.addDriverstation()
 }
 
-// The start mode SimStartup reads. Empty => stay disabled (the default for a plain simulateJava).
-// simulateJavaAgent defaults to "auto"; -Pmode=... overrides for either task.
+application.mainClass = ROBOT_MAIN_CLASS
+
+deployArtifact.configureApplication(application)
+wpi.java.configureApplication(application)
+wpi.java.configureTestTasks(test)
+
 def simStartMode = (project.findProperty('mode') ?: (runningAgentSim ? 'auto' : '')).toString()
-tasks.withType(org.wpilib.gradlerio.simulation.JavaSimulationTask).configureEach {
+tasks.named('run', JavaExec) {
     systemProperty 'frc.sim.startMode', simStartMode
+    systemProperty 'frc.sim.alliance', (project.findProperty('alliance') ?: '').toString()
+    // With real devices on the bus, SimStartup prints instructions instead of enabling itself.
+    systemProperty 'frc.sim.requireDriverStation', hardwareAttached.toString()
+    if (project.hasProperty('stopAfter')) {
+        systemProperty 'frc.sim.stopAfterSeconds', project.property('stopAfter').toString()
+    }
+    if (replayLog) {
+        // `run` already puts the compiled classes (not a jar) first on the classpath.
+        systemProperty 'frc.replay', file(replayLog).absolutePath
+    }
+    // GradleRIO deploys SystemCore with ZGC. Match it, or sim tails measure G1 and mispredict the
+    // robot: 3.8 ms worst-case loop vs 1.8 ms at 250 Hz.
+    jvmArgs '-XX:+UseZGC'
+    // -Pjfr on any sim/replay run: record a Java Flight Recorder profile to build/replay.jfr
+    if (project.hasProperty('jfr')) {
+        jvmArgs "-XX:StartFlightRecording=settings=profile,filename=${layout.buildDirectory.get().asFile}/replay.jfr,dumponexit=true",
+                '-XX:FlightRecorderOptions=stackdepth=128'
+    }
+}
+
+// The pre-alpha-7 name for the GUI sim, kept so docs and muscle memory still work.
+tasks.register('simulateJava') {
+    group = 'GradleRIO'
+    description = 'Run the robot in simulation (alias for `run`).'
+    dependsOn 'run'
 }
 
 // Convenience alias: simulateJavaAgent == simulateJava with the headless wiring above (which keys
 // off this task name appearing in the requested tasks).
 tasks.register('simulateJavaAgent') {
     group = 'GradleRIO'
-    description = 'Run headless simulation and auto-enable the robot (see the run-sim skill).'
-    dependsOn 'simulateJava'
+    description = 'Run headless simulation and auto-enable the robot (see README.md, "Log replay").'
+    dependsOn 'run'
 }
 
-// Setting up my Jar File. In this case, adding all libraries into the main jar ('fat/shaded jar')
-// in order to make them all available at runtime and merging service files to make JSON work.
-// Also adding the manifest so WPILib knows where to look for our Robot Class.
-shadowJar {
-    mergeServiceFiles()
+// Replay a recorded log through the current code. Writes <log>_replay.wpilog next to the input.
+tasks.register('replayJava') {
+    group = 'GradleRIO'
+    description = 'Replay a .wpilog through this code: ./gradlew replayJava -Preplay=<path>'
+    doFirst {
+        if (!replayLog) {
+            throw new GradleException('replayJava needs -Preplay=<path to .wpilog>')
+        }
+    }
+    dependsOn 'run'
+}
+
+jar {
     from('src') { into 'backup/src' }
     from('vendordeps') { into 'backup/vendordeps' }
     from('build.gradle') { into 'backup' }
-    manifest org.wpilib.gradlerio.GradleRIOPlugin.javaManifest(ROBOT_MAIN_CLASS)
-    duplicatesStrategy = DuplicatesStrategy.INCLUDE
 }
-
-// Configure jar and deploy tasks
-deployArtifact.jarTask = shadowJar
-wpi.java.configureExecutableTasks(shadowJar)
-wpi.java.configureTestTasks(test)
 
 // Configure string concat to always inline compile
 tasks.withType(JavaCompile) {
     options.compilerArgs.add '-XDstringConcat=inline'
 }
 
-// Code formatting. Uses Google Java Format, the same formatter WPILib uses
-// internally and the one the WPILib VS Code extension applies on save.
+// Code formatting. Google Java Format, the same formatter WPILib uses internally
+// and the one the WPILib VS Code extension applies on save.
+//   ./gradlew spotlessApply   fix formatting
+//   ./gradlew spotlessCheck   report only
 spotless {
+    // Leave line endings exactly as they are on disk, so the formatter behaves the
+    // same whether git checked the file out on Windows, macOS or Linux.
+    lineEndings = 'PRESERVE'
+
     java {
+        // Our own code only. Vendor drops (LimelightHelpers) and Tuner X output
+        // (generated/) stay as they ship, so re-downloading or regenerating them
+        // never shows up as a formatting diff.
         target fileTree('.') {
-            include '**/*.java'
-            exclude '**/build/**', '**/build-*/**'
+            include 'src/**/*.java'
+            exclude '**/build/**', '**/bin/**',
+                    '**/LimelightHelpers.java',
+                    '**/generated/**',
+                    '**/PathEditorNames.java' // written by the Myelin editor
         }
         toggleOffOn()
-        // Pin a google-java-format new enough for the JDK 25 toolchain. Spotless's default GJF
-        // version calls javac internals (Log$DeferredDiagnosticHandler.getDiagnostics()) that
-        // changed in recent JDKs, so on JDK 25 it dies with NoSuchMethodError. 1.35.0+ supports it.
+        // Pin a google-java-format new enough for the JDK 25 toolchain. Older versions
+        // call javac internals that changed in recent JDKs and die with NoSuchMethodError.
         googleJavaFormat('1.35.0')
         removeUnusedImports()
         trimTrailingWhitespace()
@@ -169,4 +221,82 @@ spotless {
 // Auto-format every time the code compiles (i.e. on build/deploy/simulate).
 tasks.withType(JavaCompile).configureEach {
     dependsOn 'spotlessApply'
+}
+
+// Replay guard: a device built outside first/robot/hardware bypasses the log and stops replaying.
+def loggedDeviceTypes = ['TalonFX', 'CANcoder', 'CANrange', 'Pigeon2', 'CANdi', 'CANdle', 'Limelight']
+
+tasks.register('checkReplaySafety') {
+    group = 'verification'
+    description = 'Fails if a Phoenix device is constructed outside first/robot/hardware.'
+    def tree = fileTree('src/main/java/first/robot') {
+        include '**/*.java'
+        exclude 'hardware/**'    // the wrappers themselves
+        exclude 'generated/**'   // Tuner X output; the swerve drivetrain owns its own devices
+    }
+    inputs.files(tree)
+    doLast {
+        def offenders = []
+        tree.each { f ->
+            f.eachLine { line, n ->
+                if (line.trim().startsWith('//') || line.trim().startsWith('*')) return
+                loggedDeviceTypes.each { dev ->
+                    if (line =~ /new\s+([\w.]+\.)?${dev}\s*\(/) {
+                        offenders << "  ${f.name}:${n}   new ${dev}(...)"
+                    }
+                }
+            }
+        }
+        // Replay is the IO layer's business. A mechanism or command that branches on REPLAY is
+        // doing the wrapper's job, and the next person to read it has to know which mode they are
+        // in. Robot.java is the exception: it is what turns replay on.
+        tree.matching { exclude 'Robot.java' }.each { f ->
+            f.eachLine { line, n ->
+                if (line.trim().startsWith('//') || line.trim().startsWith('*') || line.trim().startsWith('/*')) return
+                // Every spelling: the enum constant, the isReplay() helper, and a method reference.
+                if (line.contains('RunMode.REPLAY') || line =~ /RunMode(\.|::)isReplay/) {
+                    offenders << "  ${f.name}:${n}   replay check outside first/robot/hardware"
+                }
+            }
+        }
+        // Phoenix's clock is not redirected by AdvantageKit, so code timing itself with it runs at
+        // wall-clock speed during replay and never finishes. Sim physics pacing is the exception.
+        tree.matching { exclude 'hardware/CommandSwerveDrivetrain.java' }.each { f ->
+            f.eachLine { line, n ->
+                if (line.trim().startsWith('//')) return
+                if (line.contains('Utils.getCurrentTimeSeconds')) {
+                    offenders << "  ${f.name}:${n}   Utils.getCurrentTimeSeconds() - use Timer.getTimestamp()"
+                }
+            }
+        }
+        if (offenders) {
+            throw new GradleException(
+                "Replay safety problems outside first/robot/hardware:\n"
+                + offenders.join("\n")
+                + "\n\nRaw devices do NOT replay - their values come from CAN, not the log.\n"
+                + "Use the matching wrapper instead, e.g. LoggedTalonFX. And leave the REPLAY\n"
+                + "branching to the wrapper: mechanisms should not know which mode they are in.")
+        }
+    }
+}
+
+check.dependsOn 'checkReplaySafety'
+
+// Replay regression check. Record a log, then replay it through this build and confirm every
+// output comes out the same. See README.md, "Log replay".
+//   ./gradlew simulateJavaAgent -PstopAfter=20
+//   ./gradlew replayCheck
+// replayCheck reuses -Preplay=<log> if given, otherwise the newest log in ./logs.
+tasks.register('replayCheck', JavaExec) {
+    group = 'verification'
+    description = 'Replays a log and fails if the outputs differ from the recording.'
+    dependsOn 'replayJava', 'testClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'first.robot.ReplayCheck'
+    doFirst {
+        if (!replayLog) {
+            throw new GradleException('No log found. Record one first: ./gradlew simulateJavaAgent -PstopAfter=20')
+        }
+        args file(replayLog).absolutePath.replaceFirst(/\.wpilog$/, '_replay.wpilog')
+    }
 }

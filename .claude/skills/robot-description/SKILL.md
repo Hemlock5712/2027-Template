@@ -24,7 +24,7 @@ src/main/java/first/robot/
   utils/                  RunMode (REAL/SIM/REPLAY), SimStartup (headless auto-enable), TalonFXUtil
 src/main/java/org/littletonrobotics/junction/LoggedOpModeRobot.java   vendored AdvantageKit class
 src/main/deploy/paths/    Myelin .path.json files + .pathproject.json - written by the editor
-src/test/java/first/robot/ RobotSimTest (whole-robot sim tests), SimRobot, ReplayCheck
+src/test/java/first/robot/ RobotSimTest (whole-robot sim tests), ObstacleDriveTest, SimRobot, ReplayCheck
 tools/                    devices.py, bringup_report.py (device-bringup skill), upstream_drift.sh
 ```
 
@@ -105,7 +105,7 @@ constructor; it calls `myelin.requireAllEventsBound()` after its `on(...)` bindi
 stops the OpMode with the event's name instead of being silently skipped.
 
 **Myelin's docs are the reference: https://paths.frc5712.com/docs/** (API, frames, tuning, telemetry). Myelin
-`2027.0.0-alpha-5` has only been tested in simulation, not on a real robot yet. Path, event and point names
+`2027.0.0-alpha-8` has only been tested in simulation, not on a real robot yet. Path, event and point names
 come from the generated `PathEditorNames` enums (`Paths`, `Events`, `Points`). Field size is a kickoff TODO in
 `Drivetrain` (`FIELD_LENGTH` / `FIELD_WIDTH`, passed to `.withCornerOrigin`). See the `game-info` skill.
 
@@ -149,4 +149,4 @@ Rules the build enforces (`checkReplaySafety`, part of `./gradlew build`):
 ## Versions are pinned on purpose
 
 WPILib `2027.0.0-alpha-7`, Phoenix `26.70.0-alpha-2`, AdvantageKit `27.0.0-alpha-6`, Myelin
-`2027.0.0-alpha-5`, LimelightLib `2.0.0-beta9-alpha7`. Alpha APIs move between releases; a bump is a migration.
+`2027.0.0-alpha-8`, LimelightLib `2.0.0-beta9-alpha7`. Alpha APIs move between releases; a bump is a migration.

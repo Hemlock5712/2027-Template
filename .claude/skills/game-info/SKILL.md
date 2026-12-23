@@ -100,6 +100,9 @@ Read alliance through `MatchState`, not `DriverStation`, and keep it out of mech
 
 ## Field zones / scoring locations
 
+> **TODO at kickoff.** `src/main/deploy/paths/field.json` holds the **2026** field's obstacles, which `driveTo` drives
+> around. Replace it with the 2027 field.
+
 > **TODO at kickoff.** Save scoring and pickup locations as named points in the Myelin editor, then list them:
 >
 > | Point | What it is |

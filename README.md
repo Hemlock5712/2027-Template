@@ -8,7 +8,7 @@ Hemlock 5712's robot-code template for the WPILib **2027 alpha** stack, laid out
 - **AdvantageKit** with log replay, with the IO layer in the devices: a mechanism is one file
 - **Myelin** (team 5712's path library and editor): drawn paths, drive-to-pose around obstacles, red flipped for you
 - **Java 25**, deploys to **SystemCore**. GradleRIO `2027.0.0-alpha-7`, Phoenix 6 `26.70.0-alpha-2`,
-  AdvantageKit `27.0.0-alpha-6`, Myelin `2027.0.0-alpha-5`
+  AdvantageKit `27.0.0-alpha-6`, Myelin `2027.0.0-alpha-8`
 
 ## Where things are
 

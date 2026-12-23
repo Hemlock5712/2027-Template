@@ -30,6 +30,8 @@ a Java 25 JDK. Without it you get `invalid source release: 25`: that's the JDK, 
 The sim tests in [RobotSimTest](src/test/java/first/robot/RobotSimTest.java) start the whole robot: teleop
 enables, **Y** raises the arm, and the Example auto ends where it should on blue **and** red. A red-only failure
 is almost always field size or alliance flipping (see `game-info`).
+[ObstacleDriveTest](src/test/java/first/robot/ObstacleDriveTest.java) drives to random spots around the obstacles in
+`field.json` and fails if the bumpers touch one.
 
 ## Spotless runs on every compile
 
@@ -68,6 +70,6 @@ Deploying is the one thing here where a robot can move. Check:
 ## Alpha-software caveat
 
 WPILib `2027.0.0-alpha-7`, Phoenix `26.70.0-alpha-2`, AdvantageKit `27.0.0-alpha-6` and Myelin
-`2027.0.0-alpha-5` are pinned on purpose. A bump is a migration, not an upgrade. Before bumping AdvantageKit, run
+`2027.0.0-alpha-8` are pinned on purpose. A bump is a migration, not an upgrade. Before bumping AdvantageKit, run
 `tools/upstream_drift.sh` to diff the vendored
 [LoggedOpModeRobot](src/main/java/org/littletonrobotics/junction/LoggedOpModeRobot.java) against upstream.

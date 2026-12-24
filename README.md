@@ -1,29 +1,51 @@
 # 2027-Template
 
-Hemlock 5712's robot-code template for the WPILib **2027 alpha** stack:
+Everything from the Gray Matter Workshop ([frc5712.com](https://frc5712.com)) in one robot project: swerve, an arm, a
+flywheel, autonomous paths and AprilTag vision. It is the code from every lesson, put together. If you finished the
+workshop, you have seen all of it.
 
-- **Commands v3** (`org.wpilib.command3`) — mechanisms, coroutine command bodies, staged builders with compile-time `.named(...)` enforcement
-- **OpModes** (`org.wpilib.opmode`) — `Robot extends OpModeRobot`; each mode is its own `@Teleop`/`@Autonomous`/`@Utility` class. No `RobotContainer`, no `SendableChooser`
-- **Java 25**, deploys to **SystemCore** (not roboRIO)
-- **GradleRIO** `2027.0.0-alpha-6`, **Phoenix 6** `26.50.0-alpha-1`
-- Logging via **AdvantageKit** (`27.0.0-alpha-4`, logging-only — no IO layers / replay)
-- Autonomous with CTRE `DriveToPose` / `LinearPath` (no PathPlanner)
+It runs on WPILib 2027 alpha-7 with Commands v3, OpModes and Phoenix 6.
 
-> `2027-dev` is the default branch. The `main` branch is the older 2026-season template.
+## Start your robot from it
 
-## Getting started
+1. Install [WPILib 2027 alpha-7](https://github.com/wpilibsuite/allwpilib/releases).
+2. Set your team number in `.wpilib/wpilib_preferences.json`.
+3. Replace `generated/TunerConstants.java` with your own from the Tuner X swerve generator. The one here is an example
+   with made-up IDs and gains.
+4. Paste your arm and flywheel configs from Tuner X into `Arm.java` and `Flywheel.java`. Every gain is 0.0 until you do,
+   so they won't move.
+5. Set the goal and the measured speeds in `Flywheel.java`, and the align spot in `TeleopOpMode.java`.
+6. Run `./gradlew build`, then `./gradlew simulateJava` to try it without a robot.
 
-1. Install the [WPILib 2027 alpha](https://github.com/wpilibsuite/allwpilib/releases) tools (includes JDK 25).
-2. Clone this repo:
+## What each lesson added
 
-   ```bash
-   git clone https://github.com/Hemlock5712/2027-Template
-   ```
+| Lesson | Code |
+| --- | --- |
+| Mechanisms, Commands, Motion Magic, Conditions and Logging | `mechanisms/Arm.java`, `mechanisms/Flywheel.java` |
+| Triggers | `opmode/TeleopOpMode.java` |
+| Coroutines | The routines in `TeleopOpMode.java`, and `opmode/RaiseAndShootOpMode.java` |
+| Mechanism Simulation | `ArmSim.java`, `FlywheelSim.java`, `utils/` |
+| Swerve Drive Project | `mechanisms/CommandSwerveDrivetrain.java`, `generated/TunerConstants.java` |
+| Autonomous | `opmode/LeaveStartAuto.java` |
+| BLine Paths, Drive to Point | `opmode/AutoOpMode.java`, `deploy/autos/`, `driveToPoint` in the drivetrain |
+| Vision | `mechanisms/Vision.java` |
+| Vision Shooting | `distanceShoot` in `Flywheel.java` |
+| Align to Tag | `mechanisms/TagPose.java`, `alignToTag` in the drivetrain |
 
-3. Set your team number in `.wpilib/wpilib_preferences.json`.
-4. Build: `./gradlew build`
+## Buttons
 
-## Learn with it
+The lessons reuse buttons, so some moved here.
 
-This template is the reference code for the Gray Matter Workshop:
-**[frc5712.com](https://frc5712.com)** — mechanisms, commands, triggers, PID/Motion Magic, swerve, logging, vision, and state machines, all taught against this stack.
+| Button | What it does |
+| --- | --- |
+| Sticks | Drive and turn |
+| Left bumper | Make the robot's current facing "forward" |
+| Hold A or B | Drive to a point |
+| Hold X | Align to the spot recorded at a tag |
+| Hold right trigger | Spin the flywheel for the distance to the goal |
+| Right bumper | Flywheel fast while held, then slow |
+| D-pad left | Stop the flywheel |
+| Hold left trigger | Arm to vertical |
+| Hold Y | Raise the arm, then lower it |
+| Hold D-pad up | Spin up, wait a second, stop |
+| Hold D-pad down | Raise and lower the arm three times |
